@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import {
   Dialog,
   DialogContent,
@@ -6,6 +7,7 @@ import {
 } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
+import { Skeleton } from "@/components/ui/skeleton";
 import RatingCriterion from "./RatingCriterion";
 import AlternativeCard from "./AlternativeCard";
 import IngredientChip from "./IngredientChip";
@@ -16,6 +18,7 @@ interface AnalysisModalProps {
   onClose: () => void;
   productName: string;
   overallRating: number;
+  productId?: string;
 }
 
 export default function AnalysisModal({
@@ -23,7 +26,52 @@ export default function AnalysisModal({
   onClose,
   productName,
   overallRating,
+  productId,
 }: AnalysisModalProps) {
+  // Fetch product details
+  const { data: product, isLoading: productLoading } = useQuery({
+    queryKey: ['/api/products', productId],
+    enabled: !!productId && open,
+  });
+
+  // Fetch analysis details
+  const { data: analysis, isLoading: analysisLoading } = useQuery({
+    queryKey: ['/api/analysis', productId],
+    enabled: !!productId && open,
+  });
+
+  // Fetch alternatives
+  const { data: alternatives = [] } = useQuery({
+    queryKey: ['/api/products'],
+    enabled: open,
+    select: (products) => {
+      if (!analysis?.alternatives) return [];
+      return products.filter((p: any) => 
+        analysis.alternatives.includes(p.id)
+      ).slice(0, 3);
+    },
+  });
+
+  // Parse ingredients from composition
+  const parseIngredients = (composition: string) => {
+    const parts = composition.split(',').map(part => part.trim());
+    return parts.map(part => {
+      const match = part.match(/(.+?)\s*\((.+?)\)/);
+      if (match) {
+        return {
+          name: match[1].trim(),
+          dosage: match[2].trim(),
+        };
+      }
+      return {
+        name: part,
+        dosage: '',
+      };
+    });
+  };
+
+  const ingredients = product ? parseIngredients(product.composition) : [];
+
   return (
     <Dialog open={open} onOpenChange={(isOpen) => !isOpen && onClose()}>
       <DialogContent 
@@ -33,7 +81,9 @@ export default function AnalysisModal({
         <DialogHeader>
           <DialogTitle className="text-xl">{productName}</DialogTitle>
           <div className="flex items-center gap-2 mt-2">
-            <span className="text-3xl font-bold text-primary">{overallRating}</span>
+            <span className="text-3xl font-bold text-primary" data-testid="text-overall-rating">
+              {overallRating}
+            </span>
             <span className="text-sm text-muted-foreground">/ 100</span>
           </div>
         </DialogHeader>
@@ -42,71 +92,88 @@ export default function AnalysisModal({
           <div className="space-y-6">
             <section>
               <h3 className="font-semibold text-foreground mb-3">Съставки</h3>
-              <div className="flex flex-wrap gap-2">
-                <IngredientChip name="Колаген" dosage="10 g" dailyPercentage={100} />
-                <IngredientChip name="Витамин C" dosage="80 mg" dailyPercentage={100} />
-                <IngredientChip name="Витамин K" dosage="75 mcg" dailyPercentage={100} />
-                <IngredientChip name="Селен" dosage="55 mcg" dailyPercentage={100} />
-              </div>
+              {productLoading ? (
+                <div className="flex flex-wrap gap-2">
+                  <Skeleton className="h-8 w-32" />
+                  <Skeleton className="h-8 w-28" />
+                  <Skeleton className="h-8 w-36" />
+                </div>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  {ingredients.map((ingredient, idx) => (
+                    <IngredientChip
+                      key={idx}
+                      name={ingredient.name}
+                      dosage={ingredient.dosage}
+                      dailyPercentage={100}
+                    />
+                  ))}
+                </div>
+              )}
             </section>
 
             <Separator />
 
             <section>
               <h3 className="font-semibold text-foreground mb-3">AI Оценка</h3>
-              <div className="space-y-3">
-                <RatingCriterion 
-                  icon={Pill}
-                  label="Активни съставки / пълнеж"
-                  score={85}
-                />
-                <RatingCriterion 
-                  icon={Droplets}
-                  label="Терапевтична доза"
-                  score={92}
-                />
-                <RatingCriterion 
-                  icon={AlertTriangle}
-                  label="Противопоказания"
-                  score={95}
-                />
-                <RatingCriterion 
-                  icon={Users}
-                  label="Синергични съставки"
-                  score={78}
-                />
-                <RatingCriterion 
-                  icon={Sparkles}
-                  label="Ефикасност на формата"
-                  score={88}
-                />
-              </div>
+              {analysisLoading ? (
+                <div className="space-y-3">
+                  {[1, 2, 3, 4, 5].map(i => (
+                    <Skeleton key={i} className="h-12 w-full" />
+                  ))}
+                </div>
+              ) : analysis ? (
+                <div className="space-y-3">
+                  <RatingCriterion 
+                    icon={Pill}
+                    label="Активни съставки / пълнеж"
+                    score={analysis.activeIngredientsScore}
+                  />
+                  <RatingCriterion 
+                    icon={Droplets}
+                    label="Терапевтична доза"
+                    score={analysis.therapeuticDoseScore}
+                  />
+                  <RatingCriterion 
+                    icon={AlertTriangle}
+                    label="Противопоказания"
+                    score={analysis.contraindicationsScore}
+                  />
+                  <RatingCriterion 
+                    icon={Users}
+                    label="Синергични съставки"
+                    score={analysis.synergyScore}
+                  />
+                  <RatingCriterion 
+                    icon={Sparkles}
+                    label="Ефикасност на формата"
+                    score={analysis.formEfficiencyScore}
+                  />
+                </div>
+              ) : null}
             </section>
 
             <Separator />
 
             <section>
               <h3 className="font-semibold text-foreground mb-3">Топ 3 Алтернативи</h3>
-              <div className="space-y-3">
-                <AlternativeCard
-                  name="Doppelherz Collagen 11.000"
-                  keyIngredients="Колаген хидролизат (11 g), хондроитин, витамин C"
-                  price={70.00}
-                  rating={88}
-                />
-                <AlternativeCard
-                  name="ProtoCol Collagen"
-                  keyIngredients="Колаген FORTIGEL (10 g), витамин C (80 mg)"
-                  price={60.00}
-                  rating={82}
-                />
-                <AlternativeCard
-                  name="F14+ Collagen"
-                  keyIngredients="Колаген пептиди, хиалуронова киселина, витамини"
-                  price={65.00}
-                  rating={75}
-                />
-              </div>
+              {alternatives.length === 0 ? (
+                <div className="text-sm text-muted-foreground text-center py-6">
+                  Няма налични алтернативи
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {alternatives.map((alt: any) => (
+                    <AlternativeCard
+                      key={alt.id}
+                      name={alt.name}
+                      keyIngredients={alt.composition.substring(0, 100) + '...'}
+                      price={alt.price}
+                      rating={85}
+                    />
+                  ))}
+                </div>
+              )}
             </section>
           </div>
         </ScrollArea>

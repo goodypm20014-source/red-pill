@@ -1,6 +1,7 @@
 import { type Product, type AnalysisResult } from "@shared/schema";
 import * as fs from 'fs';
 import * as path from 'path';
+import { fuzzyMatch, generateSearchVariations } from './utils/transliteration';
 
 export interface IStorage {
   // Product methods
@@ -42,15 +43,45 @@ export class MemStorage implements IStorage {
   }
 
   async searchProducts(query: string): Promise<Product[]> {
-    const lowerQuery = query.toLowerCase();
     const products = Array.from(this.products.values());
     
-    return products.filter(product => {
-      // Търсим в името, състава и търсачните термини
-      return product.name.toLowerCase().includes(lowerQuery) ||
-             product.composition.toLowerCase().includes(lowerQuery) ||
-             product.searchTerms.some(term => term.toLowerCase().includes(lowerQuery));
+    // Generate all search variations with transliteration
+    const queryVariations = generateSearchVariations(query);
+    
+    // Score and filter products
+    const scoredProducts = products.map(product => {
+      let score = 0;
+      
+      // Check name (highest priority)
+      if (fuzzyMatch(query, product.name)) {
+        score += 100;
+      }
+      
+      // Check search terms
+      for (const term of product.searchTerms) {
+        if (fuzzyMatch(query, term)) {
+          score += 50;
+          break;
+        }
+      }
+      
+      // Check composition (lower priority)
+      if (fuzzyMatch(query, product.composition)) {
+        score += 25;
+      }
+      
+      // Exact substring matches get bonus
+      const normalizedQuery = query.toLowerCase();
+      if (product.name.toLowerCase().includes(normalizedQuery)) score += 50;
+      
+      return { product, score };
     });
+    
+    // Return products with score > 0, sorted by score (descending)
+    return scoredProducts
+      .filter(({ score }) => score > 0)
+      .sort((a, b) => b.score - a.score)
+      .map(({ product }) => product);
   }
 
   async getProductById(id: string): Promise<Product | undefined> {

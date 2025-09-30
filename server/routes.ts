@@ -17,7 +17,16 @@ let ocrWorker: Worker | null = null;
 
 async function initializeOCR() {
   if (!ocrWorker) {
-    ocrWorker = await createWorker(['bul', 'eng']);
+    // Initialize with explicit configuration for offline support
+    ocrWorker = await createWorker('eng+bul', 1, {
+      // Note: In production, pre-download traineddata files to local storage
+      // For now, Tesseract will cache them after first download
+      logger: (m) => {
+        if (m.status === 'loading language') {
+          console.log('Loading language data...');
+        }
+      }
+    });
     console.log('OCR worker initialized with Bulgarian and English support');
   }
   return ocrWorker;
@@ -154,22 +163,42 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
 // Helper function to extract product name from OCR text
 function extractProductName(text: string): string {
-  // Remove noise and special characters
-  const cleaned = text
-    .replace(/[^\w\sа-яА-ЯёЁ]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-
-  // Try to extract first meaningful line (usually product name)
-  const lines = cleaned.split('\n').filter(line => line.trim().length > 3);
+  // Split by lines first to preserve structure
+  const lines = text.split(/[\r\n]+/).filter(line => line.trim().length > 2);
   
-  if (lines.length > 0) {
-    // Return first 3-5 words as likely product name
-    const words = lines[0].trim().split(/\s+/);
+  if (lines.length === 0) {
+    return text.substring(0, 50);
+  }
+  
+  // Find the first line that looks like a product name
+  // Skip common labels
+  const skipPatterns = [
+    /състав|composition|ingredients|съставки/i,
+    /дозировка|dosage|dose/i,
+    /цена|price|лв/i,
+    /^\d+\s*$/,  // Pure numbers
+  ];
+  
+  for (const line of lines) {
+    const cleaned = line
+      .replace(/[^\wа-яА-ЯёЁ\s\-]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    
+    if (cleaned.length < 3) continue;
+    
+    // Skip lines matching skip patterns
+    if (skipPatterns.some(pattern => pattern.test(cleaned))) {
+      continue;
+    }
+    
+    // Return first 5 words max
+    const words = cleaned.split(/\s+/);
     return words.slice(0, Math.min(5, words.length)).join(' ');
   }
-
-  return cleaned.substring(0, 50);
+  
+  // Fallback: return first line
+  return lines[0].replace(/[^\wа-яА-ЯёЁ\s\-]/g, ' ').replace(/\s+/g, ' ').trim().substring(0, 50);
 }
 
 // AI-powered product analysis function
@@ -195,7 +224,7 @@ async function generateProductAnalysis(product: any): Promise<any> {
   
   // Check for high-value ingredients
   const premiumIngredients = ['collagen', 'колаген', 'omega', 'омега', 'coq10', 'коензим'];
-  const hasPreium = premiumIngredients.some(ing => composition.includes(ing));
+  const hasPremium = premiumIngredients.some(ing => composition.includes(ing));
   if (hasPremium) ingredientScore += 20;
   
   // Check for vitamins

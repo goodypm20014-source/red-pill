@@ -132,12 +132,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       
       if (!bestMatch) {
-        // No match found - return the first meaningful candidate as recognized name
+        // No match found locally - try web search
         recognizedName = candidates[0] || text.split('\n')[0]?.substring(0, 50) || 'Неразпознат продукт';
         
+        console.log('Product not found locally. Searching online for:', recognizedName);
+        
+        // Return with search status - frontend will handle the search
         return res.json({ 
           found: false, 
-          message: 'Продуктът не е намерен в базата данни',
+          searching: true,
+          message: 'Търся онлайн...',
           suggestedQuery: recognizedName,
           recognizedName
         });
@@ -178,6 +182,30 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json(analysis);
     } catch (error) {
       res.status(500).json({ error: 'Failed to fetch analysis' });
+    }
+  });
+
+  // Web search for product information
+  app.post('/api/search-online', async (req, res) => {
+    try {
+      const { productName } = req.body;
+      
+      if (!productName) {
+        return res.status(400).json({ error: 'Product name is required' });
+      }
+
+      console.log('Searching online for:', productName);
+      
+      // TODO: Implement actual web search
+      // For now, return a placeholder response
+      res.json({
+        found: false,
+        message: 'Online search not yet implemented',
+        productName
+      });
+    } catch (error) {
+      console.error('Online search error:', error);
+      res.status(500).json({ error: 'Failed to search online' });
     }
   });
 
@@ -258,7 +286,10 @@ function extractProductCandidates(text: string): string[] {
     const words = cleaned.split(/\s+/).filter(w => {
       const lower = w.toLowerCase();
       // Skip pure numbers, very short words, common non-product words, and our trademark marker
-      return w.length >= 2 && 
+      // EXCEPTION: Allow 2-5 letter abbreviations (BCAA, ZMB, AAKG, etc.) - check uppercase normalized
+      const upper = w.toUpperCase();
+      const isAbbreviation = /^[A-Z]{2,5}$/.test(upper) && !/\d/.test(w);
+      return (w.length >= 2 || isAbbreviation) && 
              !/^\d+$/.test(w) && 
              !skipWords.has(lower) &&
              lower !== 'trademark';
@@ -270,9 +301,21 @@ function extractProductCandidates(text: string): string[] {
     for (let length = Math.min(4, words.length); length >= 1; length--) {
       for (let i = 0; i <= words.length - length; i++) {
         const candidate = words.slice(i, i + length).join(' ');
-        if (candidate.length >= 3) {
+        const firstWord = words[i];
+        
+        // Allow shorter candidates if they are abbreviations (check uppercase normalized)
+        const firstWordUpper = firstWord.toUpperCase();
+        const isAbbreviation = /^[A-Z]{2,5}$/.test(firstWordUpper) && !/\d/.test(firstWord);
+        const minLength = isAbbreviation ? 2 : 3;
+        
+        if (candidate.length >= minLength) {
           // Score this candidate
           let candidateScore = lineScore;
+          
+          // MAJOR BOOST for abbreviations (likely product names like BCAA, ZMB)
+          if (isAbbreviation && length === 1) {
+            candidateScore += 35; // Strong signal!
+          }
           
           // Prefer shorter phrases (likely to be product names)
           candidateScore += (5 - length) * 5;

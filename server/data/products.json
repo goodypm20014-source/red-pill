@@ -198,5 +198,13 @@
     "composition": "L-Arginine Alpha-Ketoglutarate (AAKG) 5000mg на порция, за азотна помпа и кръвоснабдяване",
     "price": 30.00,
     "searchTerms": ["haya", "хая", "aakg", "arginine", "аргинин", "alpha", "ketoglutarate", "кетоглутарат", "помпа", "pump", "dietary", "supplement", "sports"]
+  },
+  {
+    "id": "prod_26",
+    "name": "Scitec Nutrition ZMB",
+    "dosage": "1-2 капсули дневно, 60 капсули",
+    "composition": "Цинк (Zinc sulphate 15 mg, 150% RDA), Магнезий (Magnesium oxide 237 mg, 63% RDA), Витамин B6 (Pyridoxine HCl 5.8 mg, 414% RDA)",
+    "price": 22.00,
+    "searchTerms": ["scitec", "сайтек", "zmb", "zma", "цинк", "магнезий", "zinc", "magnesium", "vitamin", "b6", "витамин", "тестостерон", "testosterone", "nutrition", "нутришън"]
   }
 ]

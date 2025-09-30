@@ -5,6 +5,7 @@ import multer from 'multer';
 import { createWorker, type Worker } from 'tesseract.js';
 import path from 'path';
 import fs from 'fs';
+import { searchExternalAPIs } from './external-api';
 
 // Multer configuration for file uploads
 const upload = multer({ 
@@ -93,6 +94,77 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error('Failed to add product:', error);
       res.status(500).json({ error: 'Failed to add product' });
+    }
+  });
+
+  // Search external APIs and save to our database
+  app.post('/api/search-online', async (req, res) => {
+    try {
+      const { query } = req.body;
+      
+      if (!query) {
+        return res.status(400).json({ error: 'Query parameter required' });
+      }
+      
+      console.log(`🌐 Online search requested for: "${query}"`);
+      
+      // Search external APIs
+      const externalProduct = await searchExternalAPIs(query);
+      
+      if (!externalProduct) {
+        console.log(`❌ No results from external APIs for: "${query}"`);
+        return res.json({ 
+          found: false,
+          message: 'Продуктът не е намерен в онлайн базите данни'
+        });
+      }
+      
+      // Save to our database for future use
+      try {
+        const savedProduct = await storage.addProduct(externalProduct);
+        console.log(`✅ Saved external product to database: ${savedProduct.name}`);
+        
+        // Generate analysis
+        const analysis = await generateProductAnalysis(savedProduct);
+        if (analysis) {
+          await storage.saveAnalysisResult(analysis);
+        }
+        
+        return res.json({
+          found: true,
+          product: savedProduct,
+          analysis: analysis,
+          source: 'external_api',
+          message: 'Намерен продукт от онлайн източник'
+        });
+      } catch (error: any) {
+        // If product already exists (race condition), fetch it
+        if (error.code === '23505') { // PostgreSQL unique violation
+          const existingProduct = await storage.searchProducts(query);
+          if (existingProduct.length > 0) {
+            const product = existingProduct[0];
+            let analysis = await storage.getAnalysisResult(product.id);
+            if (!analysis) {
+              analysis = await generateProductAnalysis(product);
+              if (analysis) {
+                await storage.saveAnalysisResult(analysis);
+              }
+            }
+            return res.json({
+              found: true,
+              product,
+              analysis,
+              source: 'database',
+              message: 'Продуктът вече е в базата данни'
+            });
+          }
+        }
+        throw error;
+      }
+      
+    } catch (error) {
+      console.error('Online search error:', error);
+      res.status(500).json({ error: 'Failed to search online' });
     }
   });
 

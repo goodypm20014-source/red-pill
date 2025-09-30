@@ -6,6 +6,9 @@ const app = express();
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
 
+// Serve product images
+app.use('/product-images', express.static('public/product-images'));
+
 app.use((req, res, next) => {
   const start = Date.now();
   const path = req.path;

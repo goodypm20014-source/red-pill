@@ -6,6 +6,8 @@ import { createWorker, type Worker } from 'tesseract.js';
 import path from 'path';
 import fs from 'fs';
 import { searchExternalAPIs } from './external-api';
+import { processProductImage } from './image-handler';
+import { isHighConfidence } from './utils/ocr-scoring';
 
 // Multer configuration for file uploads
 const upload = multer({ 
@@ -165,6 +167,66 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error('Online search error:', error);
       res.status(500).json({ error: 'Failed to search online' });
+    }
+  });
+
+  // Upload product image with OCR quality scoring
+  app.post('/api/images/upload', upload.single('image'), async (req: any, res) => {
+    try {
+      if (!req.file) {
+        return res.status(400).json({ error: 'No image file provided' });
+      }
+
+      const { productId, ocrText } = req.body;
+      
+      if (!productId || !ocrText) {
+        return res.status(400).json({ error: 'Product ID and OCR text required' });
+      }
+
+      // Get product for scoring
+      const product = await storage.getProductById(productId);
+      if (!product) {
+        return res.status(404).json({ error: 'Product not found' });
+      }
+
+      // Process and compress image
+      const result = await processProductImage(
+        req.file.path,
+        productId,
+        product,
+        ocrText
+      );
+
+      // Save image metadata to database
+      const savedImage = await storage.saveProductImage({
+        productId,
+        ocrText,
+        matchScore: result.matchScore,
+        imageUrl: result.imageUrl
+      });
+
+      // Update best image if this one has higher score
+      const existingImages = await storage.getProductImages(productId);
+      const isCurrentBest = existingImages.every(img => 
+        img.id === savedImage.id || img.matchScore <= result.matchScore
+      );
+      
+      if (isCurrentBest) {
+        await storage.updateProductBestImage(productId, savedImage.id);
+      }
+
+      res.json({
+        success: true,
+        image: savedImage,
+        highConfidence: isHighConfidence(result.matchScore),
+        message: result.matchScore >= 70 
+          ? 'Снимката е качествена и ясна' 
+          : 'Ниско качество - моля потвърдете продукта'
+      });
+
+    } catch (error) {
+      console.error('Image upload error:', error);
+      res.status(500).json({ error: 'Failed to upload image' });
     }
   });
 

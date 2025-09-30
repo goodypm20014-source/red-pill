@@ -106,11 +106,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ error: 'Text is required' });
       }
 
-      // Extract all candidate product names from first 3 lines
-      const candidates = extractProductCandidates(text);
+      // Extract all candidate product names with scores
+      const candidatesWithScores = extractProductCandidatesWithScores(text);
+      const candidates = candidatesWithScores.map(c => c.text);
       
       console.log('OCR Text:', text);
-      console.log('Generated candidates:', candidates);
+      console.log('Generated candidates with scores:', candidatesWithScores.slice(0, 5));
       
       // Try to match each candidate against the database
       let bestMatch: any = null;
@@ -132,19 +133,40 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       
       if (!bestMatch) {
-        // No match found locally - try web search
-        recognizedName = candidates[0] || text.split('\n')[0]?.substring(0, 50) || 'Неразпознат продукт';
+        // Check if top candidates have similar scores (uncertainty)
+        const topCandidates = candidatesWithScores.slice(0, 3);
+        const shouldSearchMultiple = topCandidates.length >= 2 && 
+          (topCandidates[0].score - topCandidates[topCandidates.length - 1].score) < 30;
         
-        console.log('Product not found locally. Searching online for:', recognizedName);
-        
-        // Return with search status - frontend will handle the search
-        return res.json({ 
-          found: false, 
-          searching: true,
-          message: 'Търся онлайн...',
-          suggestedQuery: recognizedName,
-          recognizedName
-        });
+        if (shouldSearchMultiple) {
+          // Multiple candidates with close scores - search all online
+          const searchQueries = topCandidates.map(c => c.text);
+          console.log('Low confidence - searching online for multiple candidates:', searchQueries);
+          
+          return res.json({ 
+            found: false, 
+            searching: true,
+            multipleSearch: true,
+            message: 'Търся онлайн с няколко варианта...',
+            searchQueries,
+            ocrText: text, // Send OCR text for reverse verification
+            recognizedName: searchQueries[0]
+          });
+        } else {
+          // Single best candidate - search online
+          recognizedName = candidates[0] || text.split('\n')[0]?.substring(0, 50) || 'Неразпознат продукт';
+          
+          console.log('Product not found locally. Searching online for:', recognizedName);
+          
+          return res.json({ 
+            found: false, 
+            searching: true,
+            message: 'Търся онлайн...',
+            suggestedQuery: recognizedName,
+            ocrText: text, // Send OCR text for reverse verification
+            recognizedName
+          });
+        }
       }
 
       // Check if we have cached analysis
@@ -188,20 +210,39 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Web search for product information
   app.post('/api/search-online', async (req, res) => {
     try {
-      const { productName } = req.body;
+      const { productName, searchQueries, ocrText } = req.body;
       
-      if (!productName) {
-        return res.status(400).json({ error: 'Product name is required' });
+      if (!productName && !searchQueries) {
+        return res.status(400).json({ error: 'Product name or search queries required' });
       }
 
-      console.log('Searching online for:', productName);
+      const queries = searchQueries || [productName];
+      console.log('Searching online for:', queries);
       
       // TODO: Implement actual web search
-      // For now, return a placeholder response
+      // This will search online for product information
+      // After finding results, perform reverse verification
+      
+      // Placeholder response structure for when web search is implemented:
+      // 1. Search online for each query
+      // 2. Extract product names from search results
+      // 3. Perform reverse verification: check if online results match OCR text
+      // 4. Return best match with confidence score
+      
+      // For reverse verification example:
+      if (ocrText) {
+        console.log('OCR text for reverse verification:', ocrText.substring(0, 100));
+        // After getting online results, we would:
+        // - Check if online product name appears in ocrText
+        // - Check if key ingredients match
+        // - Calculate match confidence score
+      }
+      
       res.json({
         found: false,
-        message: 'Online search not yet implemented',
-        productName
+        message: 'Online search not yet implemented. Will search: ' + queries.join(', '),
+        queries,
+        needsReverseVerification: !!ocrText
       });
     } catch (error) {
       console.error('Online search error:', error);
@@ -214,14 +255,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
   return httpServer;
 }
 
-// Helper function to extract all possible product name candidates from OCR text
-function extractProductCandidates(text: string): string[] {
+// Helper function to extract all possible product name candidates with scores from OCR text
+interface ScoredCandidate {
+  text: string;
+  score: number;
+}
+
+function extractProductCandidatesWithScores(text: string): ScoredCandidate[] {
   // Split by lines and take first 5 lines (to include short description after name)
   const lines = text.split(/[\r\n]+/).filter(line => line.trim().length > 2);
   const firstFiveLines = lines.slice(0, 5);
   
   if (firstFiveLines.length === 0) {
-    return [text.substring(0, 50)];
+    return [{ text: text.substring(0, 50), score: 50 }];
   }
   
   // Words/phrases to skip - common non-product-name terms
@@ -232,11 +278,6 @@ function extractProductCandidates(text: string): string[] {
     'по', 'на', 'от', 'за', 'с', 'в', 'и', 'или', 'the', 'a', 'an',
     'of', 'for', 'with', 'in', 'and', 'or'
   ]);
-  
-  interface ScoredCandidate {
-    text: string;
-    score: number;
-  }
   
   const scoredCandidates: ScoredCandidate[] = [];
   
@@ -257,13 +298,21 @@ function extractProductCandidates(text: string): string[] {
     // Calculate line score based on characteristics
     let lineScore = 100;
     
-    // BOOST: Trademark symbols are strong indicators of product names
+    // BOOST: Trademark symbols indicate brand names, but not always product names
+    // Reduce boost since brand ≠ product name
     if (hasTrademark) {
-      lineScore += 40; // Major boost!
+      lineScore += 15; // Moderate boost (reduced from 40)
     }
     
-    // Position priority: first line gets highest score
-    lineScore -= lineIndex * 30; // Line 0: 100, Line 1: 70, Line 2: 40
+    // Position priority: Lines 1-2 often have product name (line 0 is usually brand)
+    // Inverted scoring to prioritize middle lines
+    if (lineIndex === 0) {
+      lineScore += 5; // Brand line - lower boost
+    } else if (lineIndex === 1 || lineIndex === 2) {
+      lineScore += 25; // Product name lines - higher boost!
+    } else {
+      lineScore -= (lineIndex - 2) * 15; // Lines 3+ penalized
+    }
     
     // Penalize lines with many numbers (likely description)
     const numberCount = (line.match(/\d/g) || []).length;
@@ -332,23 +381,31 @@ function extractProductCandidates(text: string): string[] {
   // Sort by score (highest first) and remove duplicates
   scoredCandidates.sort((a, b) => b.score - a.score);
   
-  const candidates: string[] = [];
+  const uniqueCandidates: ScoredCandidate[] = [];
   const seen = new Set<string>();
   
   for (const sc of scoredCandidates) {
     const normalized = sc.text.toLowerCase();
     if (!seen.has(normalized)) {
-      candidates.push(sc.text);
+      uniqueCandidates.push(sc);
       seen.add(normalized);
     }
   }
   
   // Fallback if no candidates found
-  if (candidates.length === 0) {
-    candidates.push(firstFiveLines[0].trim().substring(0, 50));
+  if (uniqueCandidates.length === 0) {
+    uniqueCandidates.push({
+      text: firstFiveLines[0].trim().substring(0, 50),
+      score: 50
+    });
   }
   
-  return candidates;
+  return uniqueCandidates;
+}
+
+// Backward compatibility wrapper - returns just the text
+function extractProductCandidates(text: string): string[] {
+  return extractProductCandidatesWithScores(text).map(c => c.text);
 }
 
 // AI-powered product analysis function

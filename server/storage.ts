@@ -1,4 +1,4 @@
-import { type Product, type AnalysisResult, products, analysisResults } from "@shared/schema";
+import { type Product, type AnalysisResult, type ProductImage, products, analysisResults, productImages } from "@shared/schema";
 import * as fs from 'fs';
 import * as path from 'path';
 import { fuzzyMatch, generateSearchVariations } from './utils/transliteration';
@@ -15,6 +15,12 @@ export interface IStorage {
   // Analysis methods
   saveAnalysisResult(result: AnalysisResult): Promise<AnalysisResult>;
   getAnalysisResult(productId: string): Promise<AnalysisResult | undefined>;
+  
+  // Product Image methods
+  saveProductImage(image: Omit<ProductImage, 'id' | 'createdAt'>): Promise<ProductImage>;
+  getProductImages(productId: string): Promise<ProductImage[]>;
+  getBestProductImage(productId: string): Promise<ProductImage | undefined>;
+  updateProductBestImage(productId: string, imageId: string): Promise<void>;
 }
 
 export class MemStorage implements IStorage {
@@ -104,6 +110,23 @@ export class MemStorage implements IStorage {
   async getAnalysisResult(productId: string): Promise<AnalysisResult | undefined> {
     return this.analysisResults.get(productId);
   }
+
+  // Product Image methods (stub - not used in production)
+  async saveProductImage(image: Omit<ProductImage, 'id' | 'createdAt'>): Promise<ProductImage> {
+    throw new Error("Image storage not supported in MemStorage");
+  }
+
+  async getProductImages(productId: string): Promise<ProductImage[]> {
+    return [];
+  }
+
+  async getBestProductImage(productId: string): Promise<ProductImage | undefined> {
+    return undefined;
+  }
+
+  async updateProductBestImage(productId: string, imageId: string): Promise<void> {
+    // No-op
+  }
 }
 
 export class PostgreStorage implements IStorage {
@@ -170,6 +193,37 @@ export class PostgreStorage implements IStorage {
   async getAnalysisResult(productId: string): Promise<AnalysisResult | undefined> {
     const result = await db.select().from(analysisResults).where(eq(analysisResults.productId, productId));
     return result[0];
+  }
+
+  // Product Image methods
+  async saveProductImage(image: Omit<ProductImage, 'id' | 'createdAt'>): Promise<ProductImage> {
+    const inserted = await db.insert(productImages).values({
+      productId: image.productId,
+      ocrText: image.ocrText,
+      matchScore: image.matchScore,
+      imageUrl: image.imageUrl
+    }).returning();
+    return inserted[0];
+  }
+
+  async getProductImages(productId: string): Promise<ProductImage[]> {
+    return await db.select().from(productImages).where(eq(productImages.productId, productId));
+  }
+
+  async getBestProductImage(productId: string): Promise<ProductImage | undefined> {
+    const product = await this.getProductById(productId);
+    if (!product?.bestImageId) {
+      return undefined;
+    }
+    
+    const result = await db.select().from(productImages).where(eq(productImages.id, product.bestImageId));
+    return result[0];
+  }
+
+  async updateProductBestImage(productId: string, imageId: string): Promise<void> {
+    await db.update(products)
+      .set({ bestImageId: imageId })
+      .where(eq(products.id, productId));
   }
 }
 

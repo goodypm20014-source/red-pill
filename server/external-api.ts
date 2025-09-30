@@ -23,17 +23,19 @@ interface OpenFoodFactsResponse {
 export async function searchOpenFoodFacts(query: string): Promise<Product | null> {
   try {
     // Generate transliteration variants for better matching
+    // Then use LATIN version for API (not Cyrillic)
     const queryVariations = generateSearchVariations(query);
-    const searchTerm = queryVariations[0]; // Use first variation
+    const latinVariants = queryVariations.filter(v => /^[a-z0-9\s&-]+$/i.test(v));
+    const searchTerm = latinVariants[0] || query; // Use first Latin variant or original
     
-    console.log(`🌐 Searching Open Food Facts for: "${searchTerm}"`);
+    console.log(`🌐 Searching Open Food Facts for: "${searchTerm}" (from "${query}")`);
     
     // Open Food Facts API endpoint
     const url = `https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(searchTerm)}&search_simple=1&action=process&json=1&page_size=10`;
     
     const response = await fetch(url, {
       headers: {
-        'User-Agent': 'ХАПЧЕ Mobile Supplement Analyzer - Educational Project'
+        'User-Agent': 'HAPCHE Mobile Supplement Analyzer - Educational Project'
       }
     });
     
@@ -67,7 +69,7 @@ export async function searchOpenFoodFacts(query: string): Promise<Product | null
       composition: offProduct.ingredients_text || 'Информация липсва',
       price: 0, // Price not available from Open Food Facts
       searchTerms: [
-        ...queryVariations,
+        ...queryVariations, // Include all transliteration variants
         offProduct.product_name.toLowerCase(),
         ...(offProduct.brands?.toLowerCase().split(/\s+/) || [])
       ].filter((term, index, arr) => arr.indexOf(term) === index) // Remove duplicates

@@ -5,7 +5,7 @@ import OfflineIndicator from "@/components/OfflineIndicator";
 import ConfirmationModal from "@/components/ConfirmationModal";
 import AnalysisModal from "@/components/AnalysisModal";
 import ManualInputModal from "@/components/ManualInputModal";
-import { scanImage, analyzeProduct } from "@/lib/ocr";
+import { scanImage, analyzeProduct, searchOnline } from "@/lib/ocr";
 import { useToast } from "@/hooks/use-toast";
 import { Loader2 } from "lucide-react";
 
@@ -122,21 +122,46 @@ export default function Home() {
       // Combine manufacturer and product name for search
       const searchQuery = [manufacturer, productName].filter(Boolean).join(' ');
       
-      // Search for the product
+      // Layer 2: Search in our server database (PostgreSQL)
       const result = await analyzeProduct(searchQuery);
       
       if (!result.found) {
+        // Layer 3: Search in external APIs (Open Food Facts, etc.)
+        console.log("🌐 Product not in database, searching external APIs...");
+        
+        const onlineResult = await searchOnline(searchQuery);
+        
+        if (!onlineResult.found) {
+          toast({
+            title: "Продуктът не е намерен",
+            description: "Не успяхме да намерим този продукт нито в нашата база данни, нито в онлайн източници.",
+            variant: "destructive",
+          });
+          setScanState("idle");
+          setRecognizedName("");
+          return;
+        }
+        
+        // Found online! Show toast
         toast({
-          title: "Продуктът не е намерен",
-          description: "Не успяхме да намерим този продукт в нашата база данни.",
-          variant: "destructive",
+          title: "✅ Намерен онлайн!",
+          description: `${onlineResult.product.name} - добавен в базата данни`,
         });
-        setScanState("idle");
-        setRecognizedName("");
+        
+        // Set scan result and show confirmation
+        setScanResult({
+          productName: onlineResult.product.name,
+          composition: onlineResult.product.composition,
+          confidence: 85, // Slightly lower confidence for online results
+          productId: onlineResult.product.id,
+          analysis: onlineResult.analysis,
+        });
+        
+        setScanState("confirm");
         return;
       }
 
-      // Set scan result and show confirmation
+      // Found in database! Set scan result and show confirmation
       setScanResult({
         productName: result.product.name,
         composition: result.product.composition,

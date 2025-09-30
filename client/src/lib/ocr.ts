@@ -33,6 +33,22 @@ export async function analyzeProduct(text: string) {
   return response.json();
 }
 
+export async function searchOnline(query: string) {
+  const response = await fetch('/api/search-online', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ query }),
+  });
+
+  if (!response.ok) {
+    throw new Error('Failed to search online');
+  }
+
+  return response.json();
+}
+
 export async function captureFromCamera(): Promise<File> {
   return new Promise((resolve, reject) => {
     const input = document.createElement('input');

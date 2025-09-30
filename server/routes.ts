@@ -74,6 +74,28 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Add new product (for saving external API results)
+  app.post('/api/products', async (req, res) => {
+    try {
+      const product = req.body;
+      if (!product.id || !product.name || !product.dosage || !product.composition || !product.price || !product.searchTerms) {
+        return res.status(400).json({ error: 'Missing required product fields' });
+      }
+      
+      // Check if product already exists
+      const existing = await storage.getProductById(product.id);
+      if (existing) {
+        return res.status(409).json({ error: 'Product already exists', product: existing });
+      }
+      
+      const newProduct = await storage.addProduct(product);
+      res.status(201).json(newProduct);
+    } catch (error) {
+      console.error('Failed to add product:', error);
+      res.status(500).json({ error: 'Failed to add product' });
+    }
+  });
+
   // OCR endpoint - scan image and extract text
   app.post('/api/ocr/scan', upload.single('image'), async (req: any, res) => {
     try {

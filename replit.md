@@ -75,9 +75,11 @@ The API uses PostgreStorage (PostgreSQL database) with a defined IStorage interf
 - **Match Score Algorithm**: 60% name similarity + 25% composition match + 15% keyword presence
 - **High Confidence Threshold**: Scores ≥70% proceed directly to analysis
 - **Low Confidence Flow**: Scores <70% trigger visual confirmation modal showing compressed product image
-- **Storage**: Images compressed browser-side (Canvas API) then server-side (Sharp JPEG 80%, max 1200px) and stored at `public/product-images/{productId}/` with UUID naming
-- **Database**: `product_images` table stores productId, ocrText, matchScore, imageUrl; products table tracks `bestImageId` for highest-scoring image per product
-- **Security**: MIME validation (JPEG/PNG/WebP only), 10MB file size limit, guaranteed temp file cleanup via try/finally blocks
+- **Cloud Storage**: Images compressed to 200x200px square thumbnails (JPEG 80%, Sharp server-side) optimized for mobile verification screens, uploaded directly to Replit Object Storage (Google Cloud Storage backend) for shared access across all users
+- **Automatic Image Upgrade**: When user uploads image with higher matchScore, system automatically deletes old image from cloud storage and updates database with new best image (crowd-sourced quality improvement)
+- **Database**: `product_images` table stores productId, ocrText, matchScore, imageUrl (Object Storage path: `/objects/product-images/{uuid}`); products table tracks `bestImageId` for highest-scoring image per product
+- **Security**: MIME validation (JPEG/PNG/WebP only), 10MB file size limit, public ACL for verification images, guaranteed temp file cleanup via try/finally blocks
+- **Offline-First Sync**: TanStack Query configured with `networkMode: 'offlineFirst'`, 5-minute staleTime, automatic refetch on mount, smart retry logic for network errors; sync endpoints (`/api/sync/products`, `/api/sync/images`) enable timestamp-based incremental sync when internet available
 
 **Product Matching**: Multi-stage matching with confidence scoring:
 - Exact match on normalized text (with "&" → "and" normalization)

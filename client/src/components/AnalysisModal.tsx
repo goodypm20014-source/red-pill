@@ -128,26 +128,31 @@ export default function AnalysisModal({
                     icon={Pill}
                     label="Активни съставки / пълнеж"
                     score={analysis.activeIngredientsScore}
+                    reasoning={analysis.activeIngredientsReasoning}
                   />
                   <RatingCriterion 
                     icon={Droplets}
                     label="Терапевтична доза"
                     score={analysis.therapeuticDoseScore}
+                    reasoning={analysis.therapeuticDoseReasoning}
                   />
                   <RatingCriterion 
                     icon={AlertTriangle}
                     label="Противопоказания"
                     score={analysis.contraindicationsScore}
+                    reasoning={analysis.contraindicationsReasoning}
                   />
                   <RatingCriterion 
                     icon={Users}
                     label="Синергични съставки"
                     score={analysis.synergyScore}
+                    reasoning={analysis.synergyReasoning}
                   />
                   <RatingCriterion 
                     icon={Sparkles}
                     label="Ефикасност на формата"
                     score={analysis.formEfficiencyScore}
+                    reasoning={analysis.formEfficiencyReasoning}
                   />
                 </div>
               ) : null}

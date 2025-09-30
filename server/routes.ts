@@ -317,10 +317,15 @@ async function generateProductAnalysis(product: any): Promise<any> {
     id: `analysis_${Date.now()}`,
     productId: product.id,
     activeIngredientsScore: 0,
+    activeIngredientsReasoning: '',
     therapeuticDoseScore: 0,
+    therapeuticDoseReasoning: '',
     contraindicationsScore: 0,
+    contraindicationsReasoning: '',
     synergyScore: 0,
+    synergyReasoning: '',
     formEfficiencyScore: 0,
+    formEfficiencyReasoning: '',
     overallRating: 0,
     alternatives: [] as string[]
   };
@@ -328,76 +333,120 @@ async function generateProductAnalysis(product: any): Promise<any> {
   // 1. Active Ingredients Score (0-100)
   const composition = product.composition.toLowerCase();
   let ingredientScore = 50;
+  const reasonParts: string[] = [];
   
   // Check for high-value ingredients
   const premiumIngredients = ['collagen', 'колаген', 'omega', 'омега', 'coq10', 'коензим'];
   const hasPremium = premiumIngredients.some(ing => composition.includes(ing));
-  if (hasPremium) ingredientScore += 20;
+  if (hasPremium) {
+    ingredientScore += 20;
+    reasonParts.push('Съдържа ценни активни съставки като колаген, омега-3 или коензим Q10');
+  }
   
   // Check for vitamins
-  if (/vitamin|витамин/.test(composition)) ingredientScore += 10;
+  if (/vitamin|витамин/.test(composition)) {
+    ingredientScore += 10;
+    reasonParts.push('Включва витамини за допълнителна полза');
+  }
   
   // Check for minerals
-  if (/zinc|цинк|selenium|селен|magnesium|магнезий/.test(composition)) ingredientScore += 10;
+  if (/zinc|цинк|selenium|селен|magnesium|магнезий/.test(composition)) {
+    ingredientScore += 10;
+    reasonParts.push('Съдържа важни минерали');
+  }
   
   analysis.activeIngredientsScore = Math.min(100, ingredientScore);
+  analysis.activeIngredientsReasoning = reasonParts.length > 0 
+    ? reasonParts.join('. ') + '.'
+    : 'Съдържа основни активни съставки без значителни премиум добавки.';
 
   // 2. Therapeutic Dose Score (0-100)
   let doseScore = 60;
+  const doseReasonParts: string[] = [];
   
   // Check for specific dosage amounts
   if (/\d+\s*(?:mg|mcg|g|iu)/i.test(product.composition)) {
     doseScore += 20;
+    doseReasonParts.push('Посочени са точни дозировки на съставките');
   }
   
   // Check for standardized extracts
   if (/\d+%/.test(product.composition)) {
     doseScore += 15;
+    doseReasonParts.push('Използват се стандартизирани екстракти с гарантирано съдържание');
   }
   
   analysis.therapeuticDoseScore = Math.min(100, doseScore);
+  analysis.therapeuticDoseReasoning = doseReasonParts.length > 0
+    ? doseReasonParts.join('. ') + '.'
+    : 'Дозировките са в приемлив диапазон, но липсва детайлна информация.';
 
   // 3. Contraindications Score (0-100) - higher is safer
   let safetyScore = 80;
+  const safetyReasonParts: string[] = [];
   
   // Natural ingredients are generally safer
   if (/organic|органичен|natural|природен/.test(composition)) {
     safetyScore += 10;
+    safetyReasonParts.push('Съдържа натурални или органични съставки с по-малък риск');
   }
   
   analysis.contraindicationsScore = Math.min(100, safetyScore);
+  analysis.contraindicationsReasoning = safetyReasonParts.length > 0
+    ? safetyReasonParts.join('. ') + '. Консултирайте лекар при хронични заболявания или бременност.'
+    : 'Общо добра поносимост, но винаги консултирайте лекар при хронични заболявания или бременност.';
 
   // 4. Synergy Score (0-100)
   let synergyScore = 50;
+  const synergyReasonParts: string[] = [];
   
   // Multiple complementary ingredients increase synergy
   const ingredientCount = (composition.match(/,/g) || []).length + 1;
-  if (ingredientCount >= 3) synergyScore += 20;
-  if (ingredientCount >= 5) synergyScore += 10;
+  if (ingredientCount >= 3) {
+    synergyScore += 20;
+    synergyReasonParts.push(`Съдържа ${ingredientCount} взаимно допълващи се съставки`);
+  }
+  if (ingredientCount >= 5) {
+    synergyScore += 10;
+  }
   
   // Check for known synergies
   if (composition.includes('vitamin c') && composition.includes('collagen')) {
     synergyScore += 15;
+    synergyReasonParts.push('Витамин C подпомага усвояването на колагена');
   }
   
   analysis.synergyScore = Math.min(100, synergyScore);
+  analysis.synergyReasoning = synergyReasonParts.length > 0
+    ? synergyReasonParts.join('. ') + '.'
+    : 'Основни съставки без изразена синергия между тях.';
 
   // 5. Form Efficiency Score (0-100)
   let formScore = 70;
+  const formReasonParts: string[] = [];
   
   const dosage = product.dosage.toLowerCase();
   
   // Liquid forms are generally more bioavailable
   if (/liquid|течен|флакон/i.test(dosage)) {
     formScore += 15;
+    formReasonParts.push('Течната форма осигурява по-бързо и пълно усвояване');
   }
   
   // Capsules are convenient
   if (/капсул/i.test(dosage)) {
     formScore += 10;
+    formReasonParts.push('Капсулите са удобни за прием и добре се усвояват');
+  }
+  
+  if (/таблетк/i.test(dosage)) {
+    formReasonParts.push('Таблетките са удобна и стандартна форма за прием');
   }
   
   analysis.formEfficiencyScore = Math.min(100, formScore);
+  analysis.formEfficiencyReasoning = formReasonParts.length > 0
+    ? formReasonParts.join('. ') + '.'
+    : 'Стандартна форма на продукта с добра биодостъпност.';
 
   // Calculate overall rating (weighted average)
   analysis.overallRating = Math.round(

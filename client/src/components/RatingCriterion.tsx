@@ -6,13 +6,15 @@ interface RatingCriterionProps {
   label: string;
   score: number;
   maxScore?: number;
+  reasoning?: string;
 }
 
 export default function RatingCriterion({ 
   icon: Icon, 
   label, 
   score, 
-  maxScore = 100 
+  maxScore = 100,
+  reasoning
 }: RatingCriterionProps) {
   const percentage = (score / maxScore) * 100;
   
@@ -39,7 +41,7 @@ export default function RatingCriterion({
       className={`p-4 ${getColor()}`}
       data-testid={`criterion-${label}`}
     >
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between mb-2">
         <div className="flex items-center gap-3 flex-1">
           <Icon className="w-6 h-6 text-foreground flex-shrink-0" />
           <span className="font-medium text-foreground">{label}</span>
@@ -51,6 +53,11 @@ export default function RatingCriterion({
           {getStatusIcon()}
         </div>
       </div>
+      {reasoning && (
+        <p className="text-sm text-muted-foreground mt-2 pl-9">
+          {reasoning}
+        </p>
+      )}
     </Card>
   );
 }

@@ -28,7 +28,13 @@ Preferred communication style: Simple, everyday language.
 
 **Server Framework**: Express.js running on Node.js with TypeScript. The server handles API routes, static file serving, and development-mode Vite integration.
 
-**API Design**: RESTful endpoints for product search, OCR processing, and analysis retrieval. The API uses in-memory storage during development with a defined interface (IStorage) that allows future database integration.
+**API Design**: RESTful endpoints for product search, OCR processing, and analysis retrieval:
+- `POST /api/analyze`: OCR-based product recognition and analysis
+- `GET /api/products/search?q={query}`: Server-side database search with fuzzy matching
+- `POST /api/search-online`: External API search with automatic database save
+- `POST /api/products`: Manual product creation endpoint
+
+The API uses PostgreStorage (PostgreSQL database) with a defined IStorage interface for flexibility.
 
 **OCR Processing**: Server-side text recognition using Tesseract.js with dual-language support (Bulgarian and English). The OCR worker initializes on startup and processes uploaded images to extract product names and composition details.
 
@@ -38,9 +44,16 @@ Preferred communication style: Simple, everyday language.
 
 **Schema Design**: Drizzle ORM defines typed schemas for products and analysis results. The schema uses PostgreSQL dialect with JSONB fields for flexible data like search terms and alternatives.
 
-**Current Implementation**: In-memory storage (MemStorage class) loads products from JSON files. This approach enables rapid development and testing while maintaining the interface for future database migration.
+**Current Implementation**: PostgreSQL database (PostgreStorage class) replaces the previous in-memory storage. The database is seeded with 28 verified products and grows dynamically through external API discoveries.
 
-**Product Database**: Structured JSON containing supplement information including name, dosage, composition, price, and pre-computed search terms. Products include common Bulgarian supplements with both Cyrillic and Latin transliterations. Currently includes 28 verified products. Special handling for multi-component product names with "&" symbol (e.g., "Echinacea & Vitamin C"). Notable products: Nature's Way Echinacea & Vitamin C, Cellucor C4 Sport Pre-Workout.
+**3-Layer Search Architecture**:
+1. **Local Database (PostgreSQL)**: Primary search layer with 28+ products. Fast, offline-capable fuzzy search with transliteration support.
+2. **External APIs (Open Food Facts)**: Fallback layer when local search fails. Automatically transliterates Bulgarian queries to Latin for API compatibility.
+3. **Auto-Save Mechanism**: External findings are permanently stored in PostgreSQL, creating a crowd-sourced, self-enriching database. Each successful external search benefits all future users.
+
+**Product Database**: Currently contains 28 verified Bulgarian supplements with both Cyrillic and Latin transliterations. Special handling for multi-component product names with "&" symbol (e.g., "Echinacea & Vitamin C"). Notable products: Nature's Way Echinacea & Vitamin C, Cellucor C4 Sport Pre-Workout, Optimum Nutrition Gold Standard Whey (added via external API).
+
+**Transliteration System**: Custom Bulgarian ↔ Latin transliteration engine (server/utils/transliteration.ts) generates search variations for both database matching and external API queries. Ensures "Протеин" searches work identically to "Protein" searches.
 
 ### OCR and Recognition Pipeline
 
@@ -106,9 +119,10 @@ Preferred communication style: Simple, everyday language.
 - **React Hook Form**: Form state and validation
 
 ### Database & Storage
-- **@neondatabase/serverless**: PostgreSQL driver for Neon serverless database (configured but not currently active)
+- **@neondatabase/serverless**: PostgreSQL driver for Neon serverless database (ACTIVE in production)
 - **Drizzle Kit**: Database migrations and introspection tool
-- **PostgreSQL**: Target production database (schema defined, in-memory implementation active)
+- **PostgreSQL**: Production database with 28+ products (actively used via PostgreStorage class)
+- **Open Food Facts API**: External supplement database for crowd-sourced data enrichment
 
 ### OCR & Text Processing
 - **Tesseract.js**: Pure JavaScript OCR with Bulgarian and English language support

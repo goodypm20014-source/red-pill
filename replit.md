@@ -40,7 +40,7 @@ Preferred communication style: Simple, everyday language.
 
 **Current Implementation**: In-memory storage (MemStorage class) loads products from JSON files. This approach enables rapid development and testing while maintaining the interface for future database migration.
 
-**Product Database**: Structured JSON containing supplement information including name, dosage, composition, price, and pre-computed search terms. Products include common Bulgarian supplements with both Cyrillic and Latin transliterations. Currently includes 27 verified products. Special handling for multi-component product names with "&" symbol (e.g., "Echinacea & Vitamin C").
+**Product Database**: Structured JSON containing supplement information including name, dosage, composition, price, and pre-computed search terms. Products include common Bulgarian supplements with both Cyrillic and Latin transliterations. Currently includes 28 verified products. Special handling for multi-component product names with "&" symbol (e.g., "Echinacea & Vitamin C"). Notable products: Nature's Way Echinacea & Vitamin C, Cellucor C4 Sport Pre-Workout.
 
 ### OCR and Recognition Pipeline
 
@@ -63,6 +63,8 @@ Preferred communication style: Simple, everyday language.
 - Strict 100% matching for all numeric tokens (prevents variant confusion)
 - Lenient 60% matching for non-numeric tokens (tolerates OCR errors)
 - Rejects brand-only matches as too generic
+
+**Manual Input Fallback**: When OCR fails to find a product match (common with graphical product designs, stylized fonts, or complex logos), the app automatically displays a manual input modal with humorous "AI needs natural intelligence help" messaging. Users enter manufacturer and product name for manual search using the same fuzzy matching engine. This ensures graceful degradation when OCR limitations are encountered (e.g., Cellucor C4 Sport with graphical logo design).
 
 ### Analysis Engine
 

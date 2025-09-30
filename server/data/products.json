@@ -129,11 +129,11 @@
   },
   {
     "id": "prod_17",
-    "name": "Milk Thistle",
-    "dosage": "150 mg дневно, 120 капсули",
-    "composition": "Бял трън екстракт (150 mg, 80% силимарин)",
+    "name": "Лагоза 150",
+    "dosage": "50 таблетки",
+    "composition": "Бял трън екстракт силимарин (150 mg, 80% силимарин)",
     "price": 25.00,
-    "searchTerms": ["milk", "thistle", "бял", "трън", "силимарин", "byal", "tran", "silimarin"]
+    "searchTerms": ["lagosa", "лагоза", "lagoza", "150", "силимарин", "silimarin", "silymarin", "бял", "трън", "milk", "thistle", "хранителна", "добавка"]
   },
   {
     "id": "prod_18",

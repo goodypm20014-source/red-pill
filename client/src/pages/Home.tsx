@@ -108,8 +108,8 @@ export default function Home() {
     if (scanMode === "name") {
       setScanMode("composition");
       toast({
-        title: "Сканирайте отново",
-        description: "Сега сканирайте състава на продукта за по-точни резултати.",
+        title: "Сканирайте състава",
+        description: "Снимката на състава помага за по-точен онлайн анализ и намиране на информация за продукта.",
       });
     }
     setScanState("idle");
@@ -179,9 +179,17 @@ export default function Home() {
           data-testid="button-camera"
         />
         
-        {scanMode === "composition" && (
+        {scanState === "idle" && (
           <div className="text-center text-sm text-muted-foreground max-w-sm">
-            Сканирайте таблицата със съставките за по-точна идентификация
+            {scanMode === "name" ? (
+              <>
+                Снимайте името на продукта, а след това и състава.
+                <br />
+                Това помага за по-точен анализ онлайн.
+              </>
+            ) : (
+              "Сканирайте таблицата със съставките за по-точна идентификация"
+            )}
           </div>
         )}
       </main>

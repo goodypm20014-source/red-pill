@@ -188,11 +188,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
 // Helper function to extract all possible product name candidates from OCR text
 function extractProductCandidates(text: string): string[] {
-  // Split by lines and take first 3 lines
+  // Split by lines and take first 5 lines (to include short description after name)
   const lines = text.split(/[\r\n]+/).filter(line => line.trim().length > 2);
-  const firstThreeLines = lines.slice(0, 3);
+  const firstFiveLines = lines.slice(0, 5);
   
-  if (firstThreeLines.length === 0) {
+  if (firstFiveLines.length === 0) {
     return [text.substring(0, 50)];
   }
   
@@ -212,8 +212,8 @@ function extractProductCandidates(text: string): string[] {
   
   const scoredCandidates: ScoredCandidate[] = [];
   
-  // Process each of the first 3 lines with position weighting
-  firstThreeLines.forEach((line, lineIndex) => {
+  // Process each of the first 5 lines with position weighting
+  firstFiveLines.forEach((line, lineIndex) => {
     // Check for trademark symbols before cleaning
     const hasTrademark = /[®™]/.test(line);
     
@@ -302,7 +302,7 @@ function extractProductCandidates(text: string): string[] {
   
   // Fallback if no candidates found
   if (candidates.length === 0) {
-    candidates.push(firstThreeLines[0].trim().substring(0, 50));
+    candidates.push(firstFiveLines[0].trim().substring(0, 50));
   }
   
   return candidates;

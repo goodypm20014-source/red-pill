@@ -162,41 +162,41 @@
   {
     "id": "prod_21",
     "name": "HAYA Basic Adult Multivitamin",
-    "dosage": "1 таблетка дневно, 60 таблетки",
-    "composition": "Витамини A, C, D, E, K, B комплекс (B1, B2, B3, B5, B6, B7, B9, B12), минерали (калций, магнезий, цинк, селен, желязо)",
+    "dosage": "1 таблетка дневно, 100 таблетки",
+    "composition": "Витамин A (2666 IU), C (80 mg), E (30 IU), D (400 IU), B1 (5.6 mg), B2 (1.4 mg), B6 (7 mg), B3 (16 mg), фолиева киселина (400 mcg), биотин (50 mcg), B12 (50 mcg), калций (80 mg), магнезий (57 mg), цинк (5 mg), мед (1 mg), селен (35 mcg), силициум (2 mg)",
     "price": 25.00,
     "searchTerms": ["haya", "хая", "basic", "adult", "multivitamin", "мултивитамин", "витамини", "vitamini"]
   },
   {
     "id": "prod_22",
-    "name": "BioTech HYPER MASS",
-    "dosage": "100g на порция, 1-3 порции дневно",
-    "composition": "Протеинова смес (65g протеин на 100g), въглехидрати (20g), креатин монохидрат, BCAA аминокиселини",
+    "name": "BioTech HYPER MASS 5000",
+    "dosage": "65g на порция, 1-2 порции дневно",
+    "composition": "Протеини (20g): суроватъчен концентрат, изолат, казеинат, хидролизат, Въглехидрати (38g): малтодекстрин, декстроза, фруктоза, Креатин комплекс (3.25g): моногидрат, креатин пируват, креатин цитрат",
     "price": 60.00,
-    "searchTerms": ["biotech", "биотех", "hyper", "mass", "хипер", "маса", "протеин", "protein", "гейнър", "gainer"]
+    "searchTerms": ["biotech", "биотех", "hyper", "mass", "5000", "хипер", "маса", "протеин", "protein", "гейнър", "gainer"]
   },
   {
     "id": "prod_23",
     "name": "AMIX CarboJet Basic",
-    "dosage": "50g на порция, 1-2 порции дневно",
-    "composition": "Въглехидратна матрица (80% въглехидрати), протеини (15%), креатин, L-глутамин, витамини B комплекс",
+    "dosage": "50g на порция дневно",
+    "composition": "Обезмаслена суроватка, малтодекстрин, фруктоза, декстроза, ултрафилтриран суроватъчен концентрат, аминокиселини от говежди протеин, L-глутамин, BCAA",
     "price": 55.00,
     "searchTerms": ["amix", "амикс", "carbojet", "карбоджет", "basic", "въглехидрати", "carbs", "гейнър", "gainer"]
   },
   {
     "id": "prod_24",
-    "name": "EverBuild BCAA 8:1:1",
-    "dosage": "5g на порция, 1-2 порции дневно",
-    "composition": "L-Leucine (4g), L-Isoleucine (0.5g), L-Valine (0.5g) в съотношение 8:1:1, витамин B6",
+    "name": "EverBuild BCAA 8:1:1 Pure",
+    "dosage": "5.4g на порция, 1-3 порции дневно, 300g",
+    "composition": "L-Leucine (високо съдържание - 8 части), L-Isoleucine (1 част), L-Valine (1 част) в съотношение 8:1:1, витамин B6",
     "price": 45.00,
     "searchTerms": ["everbuild", "евърбилд", "bcaa", "бцаа", "811", "leucine", "isoleucine", "valine", "аминокиселини", "aminokiselini", "чиста", "формула", "pure"]
   },
   {
     "id": "prod_25",
-    "name": "HAYA AAKG",
-    "dosage": "3g на порция, 1-2 порции дневно",
-    "composition": "Arginine Alpha-Ketoglutarate (AAKG) 3000mg, за азотна помпа и кръвоснабдяване",
+    "name": "HAYA Sports AAKG",
+    "dosage": "5g на порция, 1-3 порции дневно, 200g",
+    "composition": "L-Arginine Alpha-Ketoglutarate (AAKG) 5000mg на порция, за азотна помпа и кръвоснабдяване",
     "price": 30.00,
-    "searchTerms": ["haya", "хая", "aakg", "aakg", "arginine", "аргинин", "alpha", "ketoglutarate", "кетоглутарат", "помпа", "pump", "dietary", "supplement"]
+    "searchTerms": ["haya", "хая", "aakg", "arginine", "аргинин", "alpha", "ketoglutarate", "кетоглутарат", "помпа", "pump", "dietary", "supplement", "sports"]
   }
 ]

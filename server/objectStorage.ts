@@ -236,6 +236,20 @@ export class ObjectStorageService {
 
     return uploadURL.split('?')[0];
   }
+
+  async deleteObjectEntity(objectPath: string): Promise<void> {
+    try {
+      const objectFile = await this.getObjectEntityFile(objectPath);
+      await objectFile.delete();
+      console.log(`🗑️  Deleted object from storage: ${objectPath}`);
+    } catch (error) {
+      if (error instanceof ObjectNotFoundError) {
+        console.warn(`Object not found, skipping delete: ${objectPath}`);
+        return;
+      }
+      throw error;
+    }
+  }
 }
 
 function parseObjectPath(path: string): {

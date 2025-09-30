@@ -47,11 +47,23 @@ export const queryClient = new QueryClient({
       queryFn: getQueryFn({ on401: "throw" }),
       refetchInterval: false,
       refetchOnWindowFocus: false,
-      staleTime: Infinity,
-      retry: false,
+      // Data becomes stale after 5 minutes (for sync on revisit)
+      staleTime: 5 * 60 * 1000,
+      // Refetch stale data on component mount
+      refetchOnMount: true,
+      // Retry failed requests when back online
+      retry: (failureCount, error: any) => {
+        // Don't retry on 4xx errors (client errors)
+        if (error?.message?.includes('4')) return false;
+        // Retry up to 2 times for network errors
+        return failureCount < 2;
+      },
+      // Enable background refetch when internet becomes available
+      networkMode: 'offlineFirst',
     },
     mutations: {
       retry: false,
+      networkMode: 'offlineFirst',
     },
   },
 });

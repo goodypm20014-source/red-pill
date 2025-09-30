@@ -19,8 +19,11 @@ export interface IStorage {
   // Product Image methods
   saveProductImage(image: Omit<ProductImage, 'id' | 'createdAt'>): Promise<ProductImage>;
   getProductImages(productId: string): Promise<ProductImage[]>;
+  getAllProductImages(): Promise<ProductImage[]>;
+  getProductImageById(imageId: string): Promise<ProductImage | undefined>;
   getBestProductImage(productId: string): Promise<ProductImage | undefined>;
   updateProductBestImage(productId: string, imageId: string): Promise<void>;
+  deleteProductImage(imageId: string): Promise<void>;
 }
 
 export class MemStorage implements IStorage {
@@ -120,11 +123,23 @@ export class MemStorage implements IStorage {
     return [];
   }
 
+  async getAllProductImages(): Promise<ProductImage[]> {
+    return [];
+  }
+
   async getBestProductImage(productId: string): Promise<ProductImage | undefined> {
     return undefined;
   }
 
   async updateProductBestImage(productId: string, imageId: string): Promise<void> {
+    // No-op
+  }
+
+  async getProductImageById(imageId: string): Promise<ProductImage | undefined> {
+    return undefined;
+  }
+
+  async deleteProductImage(imageId: string): Promise<void> {
     // No-op
   }
 }
@@ -210,6 +225,10 @@ export class PostgreStorage implements IStorage {
     return await db.select().from(productImages).where(eq(productImages.productId, productId));
   }
 
+  async getAllProductImages(): Promise<ProductImage[]> {
+    return await db.select().from(productImages);
+  }
+
   async getBestProductImage(productId: string): Promise<ProductImage | undefined> {
     const product = await this.getProductById(productId);
     if (!product?.bestImageId) {
@@ -224,6 +243,15 @@ export class PostgreStorage implements IStorage {
     await db.update(products)
       .set({ bestImageId: imageId })
       .where(eq(products.id, productId));
+  }
+
+  async getProductImageById(imageId: string): Promise<ProductImage | undefined> {
+    const result = await db.select().from(productImages).where(eq(productImages.id, imageId));
+    return result[0];
+  }
+
+  async deleteProductImage(imageId: string): Promise<void> {
+    await db.delete(productImages).where(eq(productImages.id, imageId));
   }
 }
 

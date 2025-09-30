@@ -222,13 +222,34 @@ export async function registerRoutes(app: Express): Promise<Server> {
         imageUrl: result.imageUrl
       });
 
-      // Update best image if this one has higher score
-      const existingImages = await storage.getProductImages(productId);
-      const isCurrentBest = existingImages.every(img => 
-        img.id === savedImage.id || img.matchScore <= result.matchScore
-      );
-      
-      if (isCurrentBest) {
+      // Get current best image to check if upgrade needed
+      const currentBestImageId = product.bestImageId;
+      let oldImageDeleted = false;
+
+      if (currentBestImageId) {
+        const currentBestImage = await storage.getProductImageById(currentBestImageId);
+        
+        // If new image has higher score, replace the old one
+        if (currentBestImage && savedImage.matchScore > currentBestImage.matchScore) {
+          const objectStorageService = new ObjectStorageService();
+          
+          // Delete old image from Object Storage
+          try {
+            await objectStorageService.deleteObjectEntity(currentBestImage.imageUrl);
+            console.log(`🔄 Upgraded image for product ${productId}: ${currentBestImage.matchScore}% → ${savedImage.matchScore}%`);
+            oldImageDeleted = true;
+          } catch (error) {
+            console.error('Failed to delete old image from storage:', error);
+          }
+
+          // Delete old image metadata from database
+          await storage.deleteProductImage(currentBestImageId);
+          
+          // Set new image as best
+          await storage.updateProductBestImage(productId, savedImage.id);
+        }
+      } else {
+        // No best image yet, set this as best
         await storage.updateProductBestImage(productId, savedImage.id);
       }
 
@@ -493,22 +514,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const since = req.query.since ? parseInt(req.query.since as string) : 0;
       
-      // Get all product images with best images marked
+      // Get all images (including orphaned ones)
+      const allImages = await storage.getAllProductImages();
+      
+      // Get all products to mark best images
       const products = await storage.getAllProducts();
-      const imagesData = await Promise.all(
-        products.map(async (product) => {
-          const images = await storage.getProductImages(product.id);
-          return images.map(img => ({
-            ...img,
-            isBestImage: product.bestImageId === img.id
-          }));
-        })
+      const bestImageIds = new Set(
+        products.map(p => p.bestImageId).filter(Boolean)
       );
       
-      const allImages = imagesData.flat();
+      // Mark best images
+      const imagesWithBestFlag = allImages.map(img => ({
+        ...img,
+        isBestImage: bestImageIds.has(img.id)
+      }));
       
       res.json({ 
-        images: allImages,
+        images: imagesWithBestFlag,
         timestamp: Date.now()
       });
     } catch (error) {

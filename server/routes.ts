@@ -8,6 +8,7 @@ import fs from 'fs';
 import { searchExternalAPIs } from './external-api';
 import { processProductImage } from './image-handler';
 import { isHighConfidence } from './utils/ocr-scoring';
+import { ObjectStorageService, ObjectNotFoundError } from './objectStorage';
 
 // Multer configuration for file uploads
 const upload = multer({ 
@@ -451,6 +452,68 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error('Online search error:', error);
       res.status(500).json({ error: 'Failed to search online' });
+    }
+  });
+
+  // Serve product images from Object Storage
+  app.get('/objects/:objectPath(*)', async (req, res) => {
+    const objectStorageService = new ObjectStorageService();
+    try {
+      const objectFile = await objectStorageService.getObjectEntityFile(req.path);
+      await objectStorageService.downloadObject(objectFile, res);
+    } catch (error) {
+      console.error('Error serving object:', error);
+      if (error instanceof ObjectNotFoundError) {
+        return res.sendStatus(404);
+      }
+      return res.sendStatus(500);
+    }
+  });
+
+  // Sync endpoint - get products updated since timestamp
+  app.get('/api/sync/products', async (req, res) => {
+    try {
+      const since = req.query.since ? parseInt(req.query.since as string) : 0;
+      const products = await storage.getAllProducts();
+      
+      // TODO: Add timestamp filtering when we add updatedAt to schema
+      // For now, return all products
+      res.json({ 
+        products,
+        timestamp: Date.now()
+      });
+    } catch (error) {
+      console.error('Sync products error:', error);
+      res.status(500).json({ error: 'Failed to sync products' });
+    }
+  });
+
+  // Sync endpoint - get images updated since timestamp
+  app.get('/api/sync/images', async (req, res) => {
+    try {
+      const since = req.query.since ? parseInt(req.query.since as string) : 0;
+      
+      // Get all product images with best images marked
+      const products = await storage.getAllProducts();
+      const imagesData = await Promise.all(
+        products.map(async (product) => {
+          const images = await storage.getProductImages(product.id);
+          return images.map(img => ({
+            ...img,
+            isBestImage: product.bestImageId === img.id
+          }));
+        })
+      );
+      
+      const allImages = imagesData.flat();
+      
+      res.json({ 
+        images: allImages,
+        timestamp: Date.now()
+      });
+    } catch (error) {
+      console.error('Sync images error:', error);
+      res.status(500).json({ error: 'Failed to sync images' });
     }
   });
 

@@ -437,10 +437,11 @@ function verifyProductMatchReverse(
   catalogName: string, 
   fullOcrText: string
 ): { isVerified: boolean; matchReason: string } {
-  // Tokenize and normalize function (splits number+unit combos)
+  // Tokenize and normalize function (splits number+unit combos, normalizes &)
   function tokenize(text: string): string[] {
     const tokens = text
       .toLowerCase()
+      .replace(/&/g, ' and ') // Normalize & to "and"
       .replace(/[^\wа-яА-ЯёЁ\s0-9]/g, ' ') // Keep letters and numbers
       .split(/\s+/)
       .filter(w => w.length >= 2);
@@ -460,6 +461,7 @@ function verifyProductMatchReverse(
   
   // Brand/common terms to skip
   const skipTerms = ['biotech', 'бютек', 'scitec', 'сайтек', 'optimum', 'nutrition', 'нутришън', 'usa',
+                     'natures', 'натурес', 'way', 'уей',
                      'tablets', 'таблетки', 'capsules', 'капсули', 'supplement', 'добавка'];
   
   // Get tokens from catalog name (excluding brands)

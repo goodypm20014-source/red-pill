@@ -40,7 +40,7 @@ Preferred communication style: Simple, everyday language.
 
 **Current Implementation**: In-memory storage (MemStorage class) loads products from JSON files. This approach enables rapid development and testing while maintaining the interface for future database migration.
 
-**Product Database**: Structured JSON containing supplement information including name, dosage, composition, price, and pre-computed search terms. Products include common Bulgarian supplements with both Cyrillic and Latin transliterations.
+**Product Database**: Structured JSON containing supplement information including name, dosage, composition, price, and pre-computed search terms. Products include common Bulgarian supplements with both Cyrillic and Latin transliterations. Currently includes 27 verified products. Special handling for multi-component product names with "&" symbol (e.g., "Echinacea & Vitamin C").
 
 ### OCR and Recognition Pipeline
 
@@ -51,10 +51,18 @@ Preferred communication style: Simple, everyday language.
 2. Composition scan: Extracts ingredient lists, quantities, and daily percentages from back label
 
 **Product Matching**: Multi-stage matching with confidence scoring:
-- Exact match on normalized text
+- Exact match on normalized text (with "&" → "and" normalization)
 - Fuzzy match with Levenshtein distance
 - Transliteration variants (Bulgarian ↔ Latin)
+- Token-based reverse verification with strict numeric matching
 - Fallback to composition-based identification
+
+**Reverse Verification**: Token-based validation ensures accurate matches:
+- Normalizes "&" to "and" for multi-component products
+- Splits number+unit combos ("500mg" → ["500", "mg"])
+- Strict 100% matching for all numeric tokens (prevents variant confusion)
+- Lenient 60% matching for non-numeric tokens (tolerates OCR errors)
+- Rejects brand-only matches as too generic
 
 ### Analysis Engine
 

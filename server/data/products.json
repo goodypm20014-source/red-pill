@@ -206,5 +206,13 @@
     "composition": "Цинк (Zinc sulphate 15 mg, 150% RDA), Магнезий (Magnesium oxide 237 mg, 63% RDA), Витамин B6 (Pyridoxine HCl 5.8 mg, 414% RDA)",
     "price": 22.00,
     "searchTerms": ["scitec", "сайтек", "zmb", "zma", "цинк", "магнезий", "zinc", "magnesium", "vitamin", "b6", "витамин", "тестостерон", "testosterone", "nutrition", "нутришън"]
+  },
+  {
+    "id": "prod_27",
+    "name": "Nature's Way Echinacea & Vitamin C",
+    "dosage": "2 капсули дневно, 100 капсули",
+    "composition": "Ехинацея пурпурна екстракт (450 mg), Витамин C (60 mg), поддържа имунната система",
+    "price": 28.00,
+    "searchTerms": ["natures", "way", "натурес", "уей", "echinacea", "ехинацея", "ehinaceya", "vitamin", "витамин", "c", "immune", "имунитет", "and", "и"]
   }
 ]

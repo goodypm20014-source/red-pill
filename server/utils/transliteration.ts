@@ -39,6 +39,7 @@ export function transliterateLatinToCyrillic(text: string): string {
 /**
  * Normalize text for search:
  * - Convert to lowercase
+ * - Normalize & to "and" (handles multi-component product names)
  * - Remove special characters (keep letters, numbers, spaces)
  * - Collapse multiple spaces
  * - Trim
@@ -46,6 +47,7 @@ export function transliterateLatinToCyrillic(text: string): string {
 export function normalizeText(text: string): string {
   return text
     .toLowerCase()
+    .replace(/&/g, ' and ') // Normalize & to "and" for products like "Echinacea & Vitamin C"
     .replace(/[^\wа-яА-ЯёЁ\s]/g, ' ') // Keep letters, numbers, Cyrillic
     .replace(/\s+/g, ' ')
     .trim();

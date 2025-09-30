@@ -1,10 +1,10 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import AppLogo from "@/components/AppLogo";
 import CameraButton from "@/components/CameraButton";
 import OfflineIndicator from "@/components/OfflineIndicator";
 import ConfirmationModal from "@/components/ConfirmationModal";
 import AnalysisModal from "@/components/AnalysisModal";
-import { captureFromCamera, scanImage, analyzeProduct } from "@/lib/ocr";
+import { scanImage, analyzeProduct } from "@/lib/ocr";
 import { useToast } from "@/hooks/use-toast";
 import { Loader2 } from "lucide-react";
 
@@ -25,19 +25,18 @@ export default function Home() {
   const [scanResult, setScanResult] = useState<ScanResult | null>(null);
   const [recognizedName, setRecognizedName] = useState<string>("");
   const { toast } = useToast();
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const handleCameraClick = async () => {
+  const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
     try {
-      setScanState("scanning");
+      setScanState("processing");
       setRecognizedName("");
       
-      // Capture image from camera
-      const imageFile = await captureFromCamera();
-      
-      setScanState("processing");
-      
       // Perform OCR
-      const ocrText = await scanImage(imageFile);
+      const ocrText = await scanImage(file);
       
       if (!ocrText || ocrText.trim().length === 0) {
         toast({
@@ -97,7 +96,16 @@ export default function Home() {
       });
       setScanState("idle");
       setRecognizedName("");
+    } finally {
+      // Reset file input
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
     }
+  };
+
+  const handleCameraClick = () => {
+    fileInputRef.current?.click();
   };
 
   const handleConfirm = () => {
@@ -171,6 +179,17 @@ export default function Home() {
             </div>
           </div>
         )}
+        
+        {/* Hidden file input for camera/upload */}
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          onChange={handleFileSelect}
+          className="hidden"
+          data-testid="input-camera-file"
+        />
         
         <CameraButton
           mode={scanMode}

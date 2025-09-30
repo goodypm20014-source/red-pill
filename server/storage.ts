@@ -1,13 +1,16 @@
-import { type Product, type AnalysisResult } from "@shared/schema";
+import { type Product, type AnalysisResult, products, analysisResults } from "@shared/schema";
 import * as fs from 'fs';
 import * as path from 'path';
 import { fuzzyMatch, generateSearchVariations } from './utils/transliteration';
+import { db } from "./db";
+import { eq, ilike, or, sql } from "drizzle-orm";
 
 export interface IStorage {
   // Product methods
   getAllProducts(): Promise<Product[]>;
   searchProducts(query: string): Promise<Product[]>;
   getProductById(id: string): Promise<Product | undefined>;
+  addProduct(product: Product): Promise<Product>;
   
   // Analysis methods
   saveAnalysisResult(result: AnalysisResult): Promise<AnalysisResult>;
@@ -88,6 +91,11 @@ export class MemStorage implements IStorage {
     return this.products.get(id);
   }
 
+  async addProduct(product: Product): Promise<Product> {
+    this.products.set(product.id, product);
+    return product;
+  }
+
   async saveAnalysisResult(result: AnalysisResult): Promise<AnalysisResult> {
     this.analysisResults.set(result.productId, result);
     return result;
@@ -98,4 +106,71 @@ export class MemStorage implements IStorage {
   }
 }
 
-export const storage = new MemStorage();
+export class PostgreStorage implements IStorage {
+  async getAllProducts(): Promise<Product[]> {
+    return await db.select().from(products);
+  }
+
+  async searchProducts(query: string): Promise<Product[]> {
+    const normalizedQuery = query.toLowerCase();
+    
+    // Get all products
+    const allProducts = await db.select().from(products);
+    
+    // Score and filter products using same logic as MemStorage
+    const scoredProducts = allProducts.map((product: Product) => {
+      let score = 0;
+      
+      // Check name (highest priority)
+      if (fuzzyMatch(query, product.name)) {
+        score += 100;
+      }
+      
+      // Check search terms
+      for (const term of product.searchTerms) {
+        if (fuzzyMatch(query, term)) {
+          score += 50;
+          break;
+        }
+      }
+      
+      // Check composition (lower priority)
+      if (fuzzyMatch(query, product.composition)) {
+        score += 25;
+      }
+      
+      // Exact substring matches get bonus
+      if (product.name.toLowerCase().includes(normalizedQuery)) score += 50;
+      
+      return { product, score };
+    });
+    
+    // Return products with score > 0, sorted by score (descending)
+    return scoredProducts
+      .filter(({ score }: { score: number }) => score > 0)
+      .sort((a: { score: number }, b: { score: number }) => b.score - a.score)
+      .map(({ product }: { product: Product }) => product);
+  }
+
+  async getProductById(id: string): Promise<Product | undefined> {
+    const result = await db.select().from(products).where(eq(products.id, id));
+    return result[0];
+  }
+
+  async addProduct(product: Product): Promise<Product> {
+    const result = await db.insert(products).values(product).returning();
+    return result[0];
+  }
+
+  async saveAnalysisResult(result: AnalysisResult): Promise<AnalysisResult> {
+    const inserted = await db.insert(analysisResults).values(result).returning();
+    return inserted[0];
+  }
+
+  async getAnalysisResult(productId: string): Promise<AnalysisResult | undefined> {
+    const result = await db.select().from(analysisResults).where(eq(analysisResults.productId, productId));
+    return result[0];
+  }
+}
+
+export const storage = new PostgreStorage();

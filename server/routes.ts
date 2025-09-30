@@ -117,19 +117,42 @@ export async function registerRoutes(app: Express): Promise<Server> {
       let bestMatch: any = null;
       let bestScore = -1;
       let recognizedName = '';
+      let allCandidateMatches: Array<{product: any, candidate: string, verified: boolean, matchReason: string}> = [];
       
       for (const candidate of candidates) {
         const matchingProducts = await storage.searchProducts(candidate);
         
         if (matchingProducts.length > 0) {
-          // Found a match! Keep the best one
-          const score = matchingProducts[0].searchTerms?.length || 0;
-          if (score > bestScore) {
-            bestMatch = matchingProducts[0];
-            bestScore = score;
-            recognizedName = candidate;
+          // Found potential matches - verify each one
+          for (const product of matchingProducts) {
+            const { isVerified, matchReason } = verifyProductMatchReverse(candidate, product.name, text);
+            allCandidateMatches.push({
+              product,
+              candidate,
+              verified: isVerified,
+              matchReason
+            });
+            
+            // Only accept verified matches
+            if (isVerified) {
+              const score = product.searchTerms?.length || 0;
+              if (score > bestScore) {
+                bestMatch = product;
+                bestScore = score;
+                recognizedName = candidate;
+              }
+            }
           }
         }
+      }
+      
+      // Log all matches for debugging
+      if (allCandidateMatches.length > 0) {
+        console.log('Found candidate matches:');
+        allCandidateMatches.forEach(m => {
+          console.log(`  - ${m.product.name} (${m.verified ? '✓ VERIFIED' : '✗ REJECTED'}) from candidate "${m.candidate}"`);
+          console.log(`    Reason: ${m.matchReason}`);
+        });
       }
       
       if (!bestMatch) {
@@ -406,6 +429,79 @@ function extractProductCandidatesWithScores(text: string): ScoredCandidate[] {
 // Backward compatibility wrapper - returns just the text
 function extractProductCandidates(text: string): string[] {
   return extractProductCandidatesWithScores(text).map(c => c.text);
+}
+
+// Token-based reverse verification with normalization
+function verifyProductMatchReverse(
+  ocrCandidate: string, 
+  catalogName: string, 
+  fullOcrText: string
+): { isVerified: boolean; matchReason: string } {
+  // Tokenize and normalize function (splits number+unit combos)
+  function tokenize(text: string): string[] {
+    const tokens = text
+      .toLowerCase()
+      .replace(/[^\wа-яА-ЯёЁ\s0-9]/g, ' ') // Keep letters and numbers
+      .split(/\s+/)
+      .filter(w => w.length >= 2);
+    
+    // Split number+unit combos like "500mg" → ["500", "mg"]
+    const expandedTokens: string[] = [];
+    for (const token of tokens) {
+      const match = token.match(/^(\d+)([a-zа-я]+)$/);
+      if (match) {
+        expandedTokens.push(match[1], match[2]); // number, unit
+      } else {
+        expandedTokens.push(token);
+      }
+    }
+    return expandedTokens;
+  }
+  
+  // Brand/common terms to skip
+  const skipTerms = ['biotech', 'бютек', 'scitec', 'сайтек', 'optimum', 'nutrition', 'нутришън', 'usa',
+                     'tablets', 'таблетки', 'capsules', 'капсули', 'supplement', 'добавка'];
+  
+  // Get tokens from catalog name (excluding brands)
+  const catalogTokens = tokenize(catalogName).filter(t => !skipTerms.includes(t));
+  
+  if (catalogTokens.length === 0) {
+    // Brand-only catalog name - reject (too generic)
+    return { isVerified: false, matchReason: 'Catalog name contains only brands/common terms (too generic)' };
+  }
+  
+  // Get all tokens from OCR text
+  const ocrTokens = tokenize(fullOcrText);
+  const ocrTokenSet = new Set(ocrTokens);
+  
+  // Separate numeric and non-numeric tokens
+  const numericTokens = catalogTokens.filter(t => /^\d+$/.test(t));
+  const nonNumericTokens = catalogTokens.filter(t => !/^\d+$/.test(t));
+  
+  // Check matches
+  const foundNumeric = numericTokens.filter(t => ocrTokenSet.has(t));
+  const foundNonNumeric = nonNumericTokens.filter(t => ocrTokenSet.has(t));
+  
+  // STRICT: ALL numeric tokens must match (for variants like 5000 vs 1000)
+  const numericMatch = numericTokens.length === 0 || foundNumeric.length === numericTokens.length;
+  
+  // LENIENT: 60%+ of non-numeric tokens must match (tolerates missing descriptors)
+  const nonNumericMatch = nonNumericTokens.length === 0 || 
+                          (foundNonNumeric.length / nonNumericTokens.length) >= 0.6;
+  
+  const verified = numericMatch && nonNumericMatch;
+  
+  let reason: string;
+  if (!numericMatch) {
+    const missingNumeric = numericTokens.filter(t => !ocrTokenSet.has(t));
+    reason = `Numeric mismatch: catalog has [${numericTokens.join(', ')}] but OCR missing [${missingNumeric.join(', ')}]`;
+  } else if (!nonNumericMatch) {
+    reason = `Only ${foundNonNumeric.length}/${nonNumericTokens.length} non-numeric tokens found (${Math.round((foundNonNumeric.length/nonNumericTokens.length)*100)}%), need 60%+`;
+  } else {
+    reason = `All ${numericTokens.length} numeric + ${foundNonNumeric.length}/${nonNumericTokens.length} non-numeric tokens matched`;
+  }
+  
+  return { isVerified: verified, matchReason: reason };
 }
 
 // AI-powered product analysis function

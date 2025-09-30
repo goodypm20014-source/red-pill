@@ -6,6 +6,7 @@ import ConfirmationModal from "@/components/ConfirmationModal";
 import AnalysisModal from "@/components/AnalysisModal";
 import ManualInputModal from "@/components/ManualInputModal";
 import { scanImage, analyzeProduct, searchOnline } from "@/lib/ocr";
+import { uploadProductImage } from "@/lib/imageCompression";
 import { useToast } from "@/hooks/use-toast";
 import { Loader2 } from "lucide-react";
 
@@ -17,6 +18,8 @@ interface ScanResult {
   confidence: number;
   productId?: string;
   analysis?: any;
+  imageUrl?: string;
+  matchScore?: number;
 }
 
 export default function Home() {
@@ -25,6 +28,8 @@ export default function Home() {
   const [isOffline] = useState(false);
   const [scanResult, setScanResult] = useState<ScanResult | null>(null);
   const [recognizedName, setRecognizedName] = useState<string>("");
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [ocrTextForUpload, setOcrTextForUpload] = useState<string>("");
   const { toast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -35,9 +40,11 @@ export default function Home() {
     try {
       setScanState("processing");
       setRecognizedName("");
+      setSelectedFile(file);
       
       // Perform OCR
       const ocrText = await scanImage(file);
+      setOcrTextForUpload(ocrText);
       
       if (!ocrText || ocrText.trim().length === 0) {
         toast({
@@ -66,6 +73,32 @@ export default function Home() {
         return;
       }
 
+      // Upload image and calculate match score
+      let imageUrl: string | undefined;
+      let matchScore: number | undefined;
+      
+      try {
+        const uploadResult = await uploadProductImage(
+          result.product.id,
+          file,
+          ocrText
+        );
+        imageUrl = uploadResult.imageUrl;
+        matchScore = uploadResult.matchScore;
+        
+        // Show match quality feedback
+        if (!uploadResult.highConfidence) {
+          toast({
+            title: "Ниско качество на разпознаване",
+            description: uploadResult.message,
+            variant: "default",
+          });
+        }
+      } catch (error) {
+        console.error('Image upload failed:', error);
+        // Continue without image - don't block the user
+      }
+
       // Set scan result and show confirmation
       setScanResult({
         productName: result.product.name,
@@ -73,6 +106,8 @@ export default function Home() {
         confidence: 95,
         productId: result.product.id,
         analysis: result.analysis,
+        imageUrl,
+        matchScore,
       });
       
       setScanState("confirm");
@@ -291,6 +326,8 @@ export default function Home() {
             productName={scanResult.productName}
             composition={scanResult.composition}
             confidence={scanResult.confidence}
+            imageUrl={scanResult.imageUrl}
+            matchScore={scanResult.matchScore}
           />
 
           <AnalysisModal

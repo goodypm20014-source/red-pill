@@ -12,7 +12,20 @@ import { isHighConfidence } from './utils/ocr-scoring';
 // Multer configuration for file uploads
 const upload = multer({ 
   dest: 'uploads/',
-  limits: { fileSize: 10 * 1024 * 1024 } // 10MB limit
+  limits: { fileSize: 10 * 1024 * 1024 }, // 10MB limit
+  fileFilter: (req, file, cb) => {
+    // Accept only image files
+    const allowedMimes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
+    if (allowedMimes.includes(file.mimetype)) {
+      cb(null, true);
+    } else {
+      console.log(`Rejected file upload: ${file.mimetype}`);
+      // Reject with error to prevent file write and trigger error handler
+      const error = new multer.MulterError('LIMIT_UNEXPECTED_FILE', file.fieldname);
+      (error as any).mimetype = file.mimetype; // Attach MIME for logging
+      cb(error);
+    }
+  }
 });
 
 // OCR worker instance
@@ -172,11 +185,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Upload product image with OCR quality scoring
   app.post('/api/images/upload', upload.single('image'), async (req: any, res) => {
-    try {
-      if (!req.file) {
-        return res.status(400).json({ error: 'No image file provided' });
-      }
+    // Check for rejected files (MIME validation failed)
+    if (!req.file) {
+      return res.status(415).json({ error: 'Invalid file type. Only JPEG, PNG, and WebP images are allowed.' });
+    }
 
+    const uploadedFilePath = req.file.path;
+
+    try {
       const { productId, ocrText } = req.body;
       
       if (!productId || !ocrText) {
@@ -189,9 +205,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ error: 'Product not found' });
       }
 
-      // Process and compress image
+      // Process and compress image (this creates final compressed file)
       const result = await processProductImage(
-        req.file.path,
+        uploadedFilePath,
         productId,
         product,
         ocrText
@@ -227,29 +243,38 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error('Image upload error:', error);
       res.status(500).json({ error: 'Failed to upload image' });
+    } finally {
+      // Always cleanup temporary uploaded file
+      if (fs.existsSync(uploadedFilePath)) {
+        fs.unlinkSync(uploadedFilePath);
+      }
     }
   });
 
   // OCR endpoint - scan image and extract text
   app.post('/api/ocr/scan', upload.single('image'), async (req: any, res) => {
-    try {
-      if (!req.file) {
-        return res.status(400).json({ error: 'No image file provided' });
-      }
+    // Check for rejected files (MIME validation failed)
+    if (!req.file) {
+      return res.status(415).json({ error: 'Invalid file type. Only JPEG, PNG, and WebP images are allowed.' });
+    }
 
+    const uploadedFilePath = req.file.path;
+
+    try {
       const worker = await initializeOCR();
-      const imagePath = req.file.path;
 
       // Perform OCR
-      const { data: { text } } = await worker.recognize(imagePath);
-
-      // Clean up uploaded file
-      fs.unlinkSync(imagePath);
+      const { data: { text } } = await worker.recognize(uploadedFilePath);
 
       res.json({ text });
     } catch (error) {
       console.error('OCR error:', error);
       res.status(500).json({ error: 'Failed to process image' });
+    } finally {
+      // Always cleanup temporary uploaded file
+      if (fs.existsSync(uploadedFilePath)) {
+        fs.unlinkSync(uploadedFilePath);
+      }
     }
   });
 
@@ -427,6 +452,29 @@ export async function registerRoutes(app: Express): Promise<Server> {
       console.error('Online search error:', error);
       res.status(500).json({ error: 'Failed to search online' });
     }
+  });
+
+  // Global Multer error handler (must be after all routes)
+  app.use((err: any, req: any, res: any, next: any) => {
+    // Cleanup uploaded files on error
+    if (req.file?.path) {
+      fs.unlink(req.file.path, (unlinkErr) => {
+        if (unlinkErr) console.error('Failed to cleanup rejected file:', unlinkErr);
+      });
+    }
+
+    if (err instanceof multer.MulterError) {
+      if (err.code === 'LIMIT_FILE_SIZE') {
+        return res.status(413).json({ error: 'File too large. Maximum size is 10MB.' });
+      }
+      if (err.code === 'LIMIT_UNEXPECTED_FILE') {
+        const mimetype = (err as any).mimetype || 'unknown';
+        console.log(`Rejected MIME type: ${mimetype}`);
+        return res.status(415).json({ error: 'Invalid file type. Only JPEG, PNG, and WebP images are allowed.' });
+      }
+      return res.status(400).json({ error: `Upload error: ${err.message}` });
+    }
+    next(err);
   });
 
   const httpServer = createServer(app);

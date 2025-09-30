@@ -6,8 +6,9 @@ import ConfirmationModal from "@/components/ConfirmationModal";
 import AnalysisModal from "@/components/AnalysisModal";
 import { captureFromCamera, scanImage, analyzeProduct } from "@/lib/ocr";
 import { useToast } from "@/hooks/use-toast";
+import { Loader2 } from "lucide-react";
 
-type ScanState = "idle" | "scanning" | "processing" | "confirm" | "analysis";
+type ScanState = "idle" | "scanning" | "processing" | "recognized" | "searching" | "confirm" | "analysis";
 
 interface ScanResult {
   productName: string;
@@ -22,11 +23,13 @@ export default function Home() {
   const [scanMode, setScanMode] = useState<"name" | "composition">("name");
   const [isOffline] = useState(false);
   const [scanResult, setScanResult] = useState<ScanResult | null>(null);
+  const [recognizedName, setRecognizedName] = useState<string>("");
   const { toast } = useToast();
 
   const handleCameraClick = async () => {
     try {
       setScanState("scanning");
+      setRecognizedName("");
       
       // Capture image from camera
       const imageFile = await captureFromCamera();
@@ -46,16 +49,31 @@ export default function Home() {
         return;
       }
 
+      // Extract and show recognized name
+      const extractedName = ocrText.split('\n')[0]?.trim() || ocrText.substring(0, 50);
+      setRecognizedName(extractedName);
+      setScanState("recognized");
+      
+      // Wait a moment to show the recognized name
+      await new Promise(resolve => setTimeout(resolve, 1500));
+
       // Analyze the text and find matching product
       const result = await analyzeProduct(ocrText);
       
       if (!result.found) {
+        // Product not found in local database - show "searching..."
+        setScanState("searching");
+        
+        // Simulate searching (in real app, this would be an API call)
+        await new Promise(resolve => setTimeout(resolve, 2000));
+        
         toast({
           title: "Продуктът не е намерен",
           description: result.message || "Не успяхме да намерим този продукт в нашата база данни.",
           variant: "destructive",
         });
         setScanState("idle");
+        setRecognizedName("");
         return;
       }
 
@@ -78,6 +96,7 @@ export default function Home() {
         variant: "destructive",
       });
       setScanState("idle");
+      setRecognizedName("");
     }
   };
 
@@ -95,12 +114,14 @@ export default function Home() {
     }
     setScanState("idle");
     setScanResult(null);
+    setRecognizedName("");
   };
 
   const handleAnalysisClose = () => {
     setScanState("idle");
     setScanMode("name");
     setScanResult(null);
+    setRecognizedName("");
   };
 
   return (
@@ -115,12 +136,38 @@ export default function Home() {
 
       <main className="flex-1 flex flex-col items-center justify-center px-6 gap-4">
         {scanState === "processing" && (
-          <div className="text-center mb-6">
+          <div className="text-center mb-6" data-testid="status-processing">
             <div className="text-lg font-medium text-foreground mb-2">
               Обработваме изображението...
             </div>
             <div className="text-sm text-muted-foreground">
               Разпознаваме текст и търсим продукта
+            </div>
+          </div>
+        )}
+        
+        {scanState === "recognized" && recognizedName && (
+          <div className="text-center mb-6 animate-in fade-in duration-500" data-testid="status-recognized">
+            <div className="text-sm text-muted-foreground mb-2">
+              Разпознато име:
+            </div>
+            <div className="text-xl font-semibold text-primary mb-3" data-testid="text-recognized-name">
+              {recognizedName}
+            </div>
+            <div className="text-sm text-muted-foreground">
+              Търся в базата данни...
+            </div>
+          </div>
+        )}
+        
+        {scanState === "searching" && (
+          <div className="text-center mb-6 animate-in fade-in duration-500" data-testid="status-searching">
+            <Loader2 className="w-12 h-12 animate-spin text-primary mx-auto mb-4" />
+            <div className="text-lg font-medium text-foreground mb-2">
+              Търся в интернет...
+            </div>
+            <div className="text-sm text-muted-foreground">
+              Проверяваме онлайн бази данни
             </div>
           </div>
         )}

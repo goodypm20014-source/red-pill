@@ -75,7 +75,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // OCR endpoint - scan image and extract text
-  app.post('/api/ocr/scan', upload.single('image'), async (req, res) => {
+  app.post('/api/ocr/scan', upload.single('image'), async (req: any, res) => {
     try {
       if (!req.file) {
         return res.status(400).json({ error: 'No image file provided' });
@@ -149,7 +149,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!analysis) {
         // Generate new analysis
         analysis = await generateProductAnalysis(bestMatch);
-        await storage.saveAnalysisResult(analysis);
+        if (analysis) {
+          await storage.saveAnalysisResult(analysis);
+        }
       }
 
       console.log('Found product:', bestMatch.name, 'from candidate:', recognizedName);
@@ -203,17 +205,45 @@ function extractProductCandidates(text: string): string[] {
     'of', 'for', 'with', 'in', 'and', 'or'
   ]);
   
-  const candidates: string[] = [];
+  interface ScoredCandidate {
+    text: string;
+    score: number;
+  }
   
-  // Process each of the first 3 lines
-  for (const line of firstThreeLines) {
+  const scoredCandidates: ScoredCandidate[] = [];
+  
+  // Process each of the first 3 lines with position weighting
+  firstThreeLines.forEach((line, lineIndex) => {
     // Clean the line
     const cleaned = line
       .replace(/[^\wа-яА-ЯёЁ\s\-]/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
     
-    if (cleaned.length < 2) continue;
+    if (cleaned.length < 2) return;
+    
+    // Calculate line score based on characteristics
+    let lineScore = 100;
+    
+    // Position priority: first line gets highest score
+    lineScore -= lineIndex * 30; // Line 0: 100, Line 1: 70, Line 2: 40
+    
+    // Penalize lines with many numbers (likely description)
+    const numberCount = (line.match(/\d/g) || []).length;
+    lineScore -= numberCount * 5;
+    
+    // Penalize lines with percentages (likely composition details)
+    const percentCount = (line.match(/%/g) || []).length;
+    lineScore -= percentCount * 15;
+    
+    // Penalize very long lines (likely description)
+    if (cleaned.length > 40) {
+      lineScore -= 20;
+    }
+    
+    // Penalize lines with many units (mg, mcg, etc)
+    const unitMatches = line.match(/\b(mg|mcg|г|g|мл|ml|iu)\b/gi) || [];
+    lineScore -= unitMatches.length * 10;
     
     // Get words from this line
     const words = cleaned.split(/\s+/).filter(w => {
@@ -224,21 +254,39 @@ function extractProductCandidates(text: string): string[] {
              !skipWords.has(lower);
     });
     
-    if (words.length === 0) continue;
+    if (words.length === 0) return;
     
-    // Generate candidates: individual words, pairs, triplets, etc.
-    for (let length = Math.min(5, words.length); length >= 1; length--) {
+    // Generate candidates: prefer shorter, more focused phrases
+    for (let length = Math.min(4, words.length); length >= 1; length--) {
       for (let i = 0; i <= words.length - length; i++) {
         const candidate = words.slice(i, i + length).join(' ');
-        if (candidate.length >= 3 && !candidates.includes(candidate)) {
-          candidates.push(candidate);
+        if (candidate.length >= 3) {
+          // Score this candidate
+          let candidateScore = lineScore;
+          
+          // Prefer shorter phrases (likely to be product names)
+          candidateScore += (5 - length) * 5;
+          
+          // Boost if it's at the start of the line
+          if (i === 0) candidateScore += 15;
+          
+          scoredCandidates.push({ text: candidate, score: candidateScore });
         }
       }
     }
-    
-    // Also add the full cleaned line if it's meaningful
-    if (cleaned.length >= 3 && !candidates.includes(cleaned)) {
-      candidates.push(cleaned);
+  });
+  
+  // Sort by score (highest first) and remove duplicates
+  scoredCandidates.sort((a, b) => b.score - a.score);
+  
+  const candidates: string[] = [];
+  const seen = new Set<string>();
+  
+  for (const sc of scoredCandidates) {
+    const normalized = sc.text.toLowerCase();
+    if (!seen.has(normalized)) {
+      candidates.push(sc.text);
+      seen.add(normalized);
     }
   }
   

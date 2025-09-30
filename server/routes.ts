@@ -214,8 +214,12 @@ function extractProductCandidates(text: string): string[] {
   
   // Process each of the first 3 lines with position weighting
   firstThreeLines.forEach((line, lineIndex) => {
-    // Clean the line
+    // Check for trademark symbols before cleaning
+    const hasTrademark = /[®™]/.test(line);
+    
+    // Clean the line (remove special chars but keep track of trademark position)
     const cleaned = line
+      .replace(/[®™]/g, ' TRADEMARK ')  // Replace with marker first
       .replace(/[^\wа-яА-ЯёЁ\s\-]/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
@@ -224,6 +228,11 @@ function extractProductCandidates(text: string): string[] {
     
     // Calculate line score based on characteristics
     let lineScore = 100;
+    
+    // BOOST: Trademark symbols are strong indicators of product names
+    if (hasTrademark) {
+      lineScore += 40; // Major boost!
+    }
     
     // Position priority: first line gets highest score
     lineScore -= lineIndex * 30; // Line 0: 100, Line 1: 70, Line 2: 40
@@ -248,10 +257,11 @@ function extractProductCandidates(text: string): string[] {
     // Get words from this line
     const words = cleaned.split(/\s+/).filter(w => {
       const lower = w.toLowerCase();
-      // Skip pure numbers, very short words, and common non-product words
+      // Skip pure numbers, very short words, common non-product words, and our trademark marker
       return w.length >= 2 && 
              !/^\d+$/.test(w) && 
-             !skipWords.has(lower);
+             !skipWords.has(lower) &&
+             lower !== 'trademark';
     });
     
     if (words.length === 0) return;

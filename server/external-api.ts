@@ -16,19 +16,118 @@ interface OpenFoodFactsResponse {
   count: number;
 }
 
+interface MyMemoryTranslationResponse {
+  responseData: {
+    translatedText: string;
+  };
+  responseStatus: number;
+}
+
+/**
+ * Detect if text contains Cyrillic characters (Bulgarian)
+ */
+function isCyrillic(text: string): boolean {
+  return /[\u0400-\u04FF]/.test(text);
+}
+
+/**
+ * In-memory cache for translations to reduce API calls
+ * Key: Bulgarian text, Value: English translation
+ */
+const translationCache = new Map<string, string>();
+
+/**
+ * Translate Bulgarian text to English using MyMemory Translation API
+ * Free API - 1000 words/day per IP
+ * 
+ * Uses in-memory caching to minimize API calls for repeated queries
+ */
+async function translateBulgarianToEnglish(text: string): Promise<string | null> {
+  try {
+    if (!isCyrillic(text)) {
+      // Not Bulgarian, return original
+      return null;
+    }
+
+    // Check cache first
+    const cacheKey = text.toLowerCase().trim();
+    if (translationCache.has(cacheKey)) {
+      const cached = translationCache.get(cacheKey)!;
+      console.log(`💾 Using cached translation: "${text}" → "${cached}"`);
+      return cached;
+    }
+
+    console.log(`🔤 Translating Bulgarian to English: "${text}"`);
+
+    const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=bg|en`;
+    
+    const response = await fetch(url, {
+      headers: {
+        'User-Agent': 'HAPCHE Mobile Supplement Analyzer - Educational Project'
+      }
+    });
+
+    if (!response.ok) {
+      console.error('Translation API error:', response.statusText);
+      return null;
+    }
+
+    const data: MyMemoryTranslationResponse = await response.json();
+
+    if (data.responseStatus !== 200 || !data.responseData?.translatedText) {
+      console.error('Translation failed:', data.responseStatus);
+      return null;
+    }
+
+    const translated = data.responseData.translatedText;
+    console.log(`✅ Translated: "${text}" → "${translated}"`);
+    
+    // Cache the translation
+    translationCache.set(cacheKey, translated);
+    
+    return translated;
+
+  } catch (error) {
+    console.error('Translation error:', error);
+    return null;
+  }
+}
+
 /**
  * Search for products on Open Food Facts
  * Free, open source database of food/supplement products
+ * 
+ * Strategy:
+ * 1. If Bulgarian (Cyrillic) → translate to English first
+ * 2. If translation fails → fallback to transliteration
+ * 3. Search Open Food Facts with English term
  */
 export async function searchOpenFoodFacts(query: string): Promise<Product | null> {
   try {
-    // Generate transliteration variants for better matching
-    // Then use LATIN version for API (not Cyrillic)
-    const queryVariations = generateSearchVariations(query);
-    const latinVariants = queryVariations.filter(v => /^[a-z0-9\s&-]+$/i.test(v));
-    const searchTerm = latinVariants[0] || query; // Use first Latin variant or original
+    let searchTerm = query;
+    let translatedTerm: string | null = null;
     
-    console.log(`🌐 Searching Open Food Facts for: "${searchTerm}" (from "${query}")`);
+    // Step 1: Try translation for Bulgarian queries
+    if (isCyrillic(query)) {
+      translatedTerm = await translateBulgarianToEnglish(query);
+      
+      if (translatedTerm) {
+        searchTerm = translatedTerm;
+        console.log(`🌐 Using translated term for search: "${searchTerm}"`);
+      } else {
+        // Translation failed, fallback to transliteration
+        console.log('⚠️ Translation failed, using transliteration fallback');
+        const queryVariations = generateSearchVariations(query);
+        const latinVariants = queryVariations.filter(v => /^[a-z0-9\s&-]+$/i.test(v));
+        searchTerm = latinVariants[0] || query;
+        console.log(`🌐 Using transliterated term for search: "${searchTerm}"`);
+      }
+    } else {
+      console.log(`🌐 Using original English term for search: "${searchTerm}"`);
+    }
+    
+    // Generate all variations for searchTerms storage
+    const queryVariations = generateSearchVariations(query);
     
     // Open Food Facts API endpoint
     const url = `https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(searchTerm)}&search_simple=1&action=process&json=1&page_size=10`;
@@ -69,7 +168,9 @@ export async function searchOpenFoodFacts(query: string): Promise<Product | null
       composition: offProduct.ingredients_text || 'Информация липсва',
       price: 0, // Price not available from Open Food Facts
       searchTerms: [
-        ...queryVariations, // Include all transliteration variants
+        query.toLowerCase(), // Original Bulgarian query
+        ...(translatedTerm ? [translatedTerm.toLowerCase()] : []), // Translated English
+        ...queryVariations, // Transliteration variants (fallback)
         offProduct.product_name.toLowerCase(),
         ...(offProduct.brands?.toLowerCase().split(/\s+/) || [])
       ].filter((term, index, arr) => arr.indexOf(term) === index) // Remove duplicates

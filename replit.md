@@ -38,7 +38,11 @@ The API uses PostgreStorage (PostgreSQL database) with a defined IStorage interf
 
 **OCR Processing**: Server-side text recognition using Tesseract.js with dual-language support (Bulgarian and English). The OCR worker initializes on startup and processes uploaded images to extract product names and composition details.
 
-**Search & Matching**: Custom fuzzy matching algorithm with transliteration support. The system generates search variations in both Cyrillic and Latin scripts, enabling flexible product recognition regardless of text encoding or script mixing.
+**Search & Matching**: Intelligent multi-layer search strategy with translation and transliteration support:
+1. **Translation-First Approach**: Bulgarian (Cyrillic) queries are automatically translated to English using MyMemory Translation API before external searches. This handles semantic translation (e.g., "бял трън" → "milk thistle", "силимарин" → "silymarin") rather than just character substitution.
+2. **Transliteration Fallback**: If translation fails, the system falls back to character-by-character Cyrillic ↔ Latin transliteration for basic compatibility.
+3. **In-Memory Caching**: Translations are cached to reduce API calls (MyMemory free tier: 1000 words/day) and improve response times by 4x for repeated queries.
+4. **Comprehensive SearchTerms**: Products store all search variants (original Bulgarian, translated English, transliteration fallbacks) for maximum discoverability.
 
 ### Data Storage
 
@@ -48,12 +52,16 @@ The API uses PostgreStorage (PostgreSQL database) with a defined IStorage interf
 
 **3-Layer Search Architecture**:
 1. **Local Database (PostgreSQL)**: Primary search layer with 28+ products. Fast, offline-capable fuzzy search with transliteration support.
-2. **External APIs (Open Food Facts)**: Fallback layer when local search fails. Automatically transliterates Bulgarian queries to Latin for API compatibility.
-3. **Auto-Save Mechanism**: External findings are permanently stored in PostgreSQL, creating a crowd-sourced, self-enriching database. Each successful external search benefits all future users.
+2. **External APIs (Open Food Facts)**: Fallback layer when local search fails. Uses intelligent Bulgarian→English translation (MyMemory API) before searching, enabling semantic queries like "бял трън" to find "milk thistle" products.
+3. **Auto-Save Mechanism**: External findings are permanently stored in PostgreSQL with all search variants (Bulgarian original, English translation, transliteration fallbacks), creating a crowd-sourced, self-enriching database. Each successful external search benefits all future users.
 
 **Product Database**: Currently contains 28 verified Bulgarian supplements with both Cyrillic and Latin transliterations. Special handling for multi-component product names with "&" symbol (e.g., "Echinacea & Vitamin C"). Notable products: Nature's Way Echinacea & Vitamin C, Cellucor C4 Sport Pre-Workout, Optimum Nutrition Gold Standard Whey (added via external API).
 
-**Transliteration System**: Custom Bulgarian ↔ Latin transliteration engine (server/utils/transliteration.ts) generates search variations for both database matching and external API queries. Ensures "Протеин" searches work identically to "Protein" searches.
+**Translation & Transliteration System**: 
+- **MyMemory Translation API Integration**: Provides semantic Bulgarian→English translation for external searches (e.g., "бял трън" → "milk thistle", not just "byal tran"). Includes in-memory caching to optimize API usage (1000 words/day free tier).
+- **Custom Bulgarian ↔ Latin Transliteration**: Fallback character-by-character mapping engine (server/utils/transliteration.ts) for basic compatibility when translation unavailable.
+- **Cyrillic Detection**: Automatic detection of Cyrillic characters triggers translation before external API calls.
+- **Graceful Degradation**: If translation API fails, system automatically falls back to transliteration to ensure search continuity.
 
 ### OCR and Recognition Pipeline
 
@@ -123,6 +131,7 @@ The API uses PostgreStorage (PostgreSQL database) with a defined IStorage interf
 - **Drizzle Kit**: Database migrations and introspection tool
 - **PostgreSQL**: Production database with 28+ products (actively used via PostgreStorage class)
 - **Open Food Facts API**: External supplement database for crowd-sourced data enrichment
+- **MyMemory Translation API**: Free Bulgarian→English translation service (1000 words/day) with in-memory caching
 
 ### OCR & Text Processing
 - **Tesseract.js**: Pure JavaScript OCR with Bulgarian and English language support

@@ -49,16 +49,16 @@ export default function Home() {
         return;
       }
 
-      // Extract and show recognized name
-      const extractedName = ocrText.split('\n')[0]?.trim() || ocrText.substring(0, 50);
+      // Analyze the text and find matching product
+      const result = await analyzeProduct(ocrText);
+      
+      // Show recognized name from server
+      const extractedName = result.recognizedName || ocrText.split('\n')[0]?.trim() || ocrText.substring(0, 50);
       setRecognizedName(extractedName);
       setScanState("recognized");
       
       // Wait a moment to show the recognized name
       await new Promise(resolve => setTimeout(resolve, 1500));
-
-      // Analyze the text and find matching product
-      const result = await analyzeProduct(ocrText);
       
       if (!result.found) {
         // Product not found in local database - show "searching..."

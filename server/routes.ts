@@ -106,36 +106,59 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ error: 'Text is required' });
       }
 
-      // Extract product name from OCR text
-      const productName = extractProductName(text);
+      // Extract all candidate product names from first 3 lines
+      const candidates = extractProductCandidates(text);
       
-      // Search for matching products
-      const matchingProducts = await storage.searchProducts(productName);
+      console.log('OCR Text:', text);
+      console.log('Generated candidates:', candidates);
       
-      if (matchingProducts.length === 0) {
+      // Try to match each candidate against the database
+      let bestMatch: any = null;
+      let bestScore = -1;
+      let recognizedName = '';
+      
+      for (const candidate of candidates) {
+        const matchingProducts = await storage.searchProducts(candidate);
+        
+        if (matchingProducts.length > 0) {
+          // Found a match! Keep the best one
+          const score = matchingProducts[0].searchTerms?.length || 0;
+          if (score > bestScore) {
+            bestMatch = matchingProducts[0];
+            bestScore = score;
+            recognizedName = candidate;
+          }
+        }
+      }
+      
+      if (!bestMatch) {
+        // No match found - return the first meaningful candidate as recognized name
+        recognizedName = candidates[0] || text.split('\n')[0]?.substring(0, 50) || 'Неразпознат продукт';
+        
         return res.json({ 
           found: false, 
           message: 'Продуктът не е намерен в базата данни',
-          suggestedQuery: productName
+          suggestedQuery: recognizedName,
+          recognizedName
         });
       }
 
-      // Get the best match (first result)
-      const product = matchingProducts[0];
-
       // Check if we have cached analysis
-      let analysis = await storage.getAnalysisResult(product.id);
+      let analysis = await storage.getAnalysisResult(bestMatch.id);
 
       if (!analysis) {
         // Generate new analysis
-        analysis = await generateProductAnalysis(product);
+        analysis = await generateProductAnalysis(bestMatch);
         await storage.saveAnalysisResult(analysis);
       }
 
+      console.log('Found product:', bestMatch.name, 'from candidate:', recognizedName);
+
       res.json({ 
         found: true, 
-        product, 
-        analysis 
+        product: bestMatch, 
+        analysis,
+        recognizedName
       });
     } catch (error) {
       console.error('Analysis error:', error);
@@ -161,44 +184,70 @@ export async function registerRoutes(app: Express): Promise<Server> {
   return httpServer;
 }
 
-// Helper function to extract product name from OCR text
-function extractProductName(text: string): string {
-  // Split by lines first to preserve structure
+// Helper function to extract all possible product name candidates from OCR text
+function extractProductCandidates(text: string): string[] {
+  // Split by lines and take first 3 lines
   const lines = text.split(/[\r\n]+/).filter(line => line.trim().length > 2);
+  const firstThreeLines = lines.slice(0, 3);
   
-  if (lines.length === 0) {
-    return text.substring(0, 50);
+  if (firstThreeLines.length === 0) {
+    return [text.substring(0, 50)];
   }
   
-  // Find the first line that looks like a product name
-  // Skip common labels
-  const skipPatterns = [
-    /състав|composition|ingredients|съставки/i,
-    /дозировка|dosage|dose/i,
-    /цена|price|лв/i,
-    /^\d+\s*$/,  // Pure numbers
-  ];
+  // Words/phrases to skip - common non-product-name terms
+  const skipWords = new Set([
+    'таблетки', 'капсули', 'мг', 'mg', 'г', 'g', 'мл', 'ml', 
+    'iu', 'mcg', 'дневна', 'доза', 'dose', 'daily', 'състав', 
+    'composition', 'ingredients', 'съставки', 'цена', 'price', 'лв',
+    'по', 'на', 'от', 'за', 'с', 'в', 'и', 'или', 'the', 'a', 'an',
+    'of', 'for', 'with', 'in', 'and', 'or'
+  ]);
   
-  for (const line of lines) {
+  const candidates: string[] = [];
+  
+  // Process each of the first 3 lines
+  for (const line of firstThreeLines) {
+    // Clean the line
     const cleaned = line
       .replace(/[^\wа-яА-ЯёЁ\s\-]/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
     
-    if (cleaned.length < 3) continue;
+    if (cleaned.length < 2) continue;
     
-    // Skip lines matching skip patterns
-    if (skipPatterns.some(pattern => pattern.test(cleaned))) {
-      continue;
+    // Get words from this line
+    const words = cleaned.split(/\s+/).filter(w => {
+      const lower = w.toLowerCase();
+      // Skip pure numbers, very short words, and common non-product words
+      return w.length >= 2 && 
+             !/^\d+$/.test(w) && 
+             !skipWords.has(lower);
+    });
+    
+    if (words.length === 0) continue;
+    
+    // Generate candidates: individual words, pairs, triplets, etc.
+    for (let length = Math.min(5, words.length); length >= 1; length--) {
+      for (let i = 0; i <= words.length - length; i++) {
+        const candidate = words.slice(i, i + length).join(' ');
+        if (candidate.length >= 3 && !candidates.includes(candidate)) {
+          candidates.push(candidate);
+        }
+      }
     }
     
-    // Return first 5 words max
-    const words = cleaned.split(/\s+/);
-    return words.slice(0, Math.min(5, words.length)).join(' ');
+    // Also add the full cleaned line if it's meaningful
+    if (cleaned.length >= 3 && !candidates.includes(cleaned)) {
+      candidates.push(cleaned);
+    }
   }
   
-  // Fallback: return first line
-  return lines[0].replace(/[^\wа-яА-ЯёЁ\s\-]/g, ' ').replace(/\s+/g, ' ').trim().substring(0, 50);
+  // Fallback if no candidates found
+  if (candidates.length === 0) {
+    candidates.push(firstThreeLines[0].trim().substring(0, 50));
+  }
+  
+  return candidates;
 }
 
 // AI-powered product analysis function

@@ -214,5 +214,13 @@
     "composition": "Ехинацея пурпурна екстракт (450 mg), Витамин C (60 mg), поддържа имунната система",
     "price": 28.00,
     "searchTerms": ["natures", "way", "натурес", "уей", "echinacea", "ехинацея", "ehinaceya", "vitamin", "витамин", "c", "immune", "имунитет", "and", "и"]
+  },
+  {
+    "id": "prod_28",
+    "name": "Cellucor C4 Sport Pre-Workout",
+    "dosage": "1 скуп (9.5g) 20-30 мин преди тренировка, 30 порции",
+    "composition": "Креатин монохидрат (2.5g), Beta-Alanine (1.6g), Caffeine (135mg), L-Citrulline, Arginine AKG, витамин C, витамин B комплекс",
+    "price": 65.00,
+    "searchTerms": ["cellucor", "целукор", "c4", "ц4", "sport", "спорт", "preworkout", "pre", "workout", "предтренировъчен", "blue", "raspberry", "малина"]
   }
 ]

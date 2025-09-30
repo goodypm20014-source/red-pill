@@ -4,11 +4,12 @@ import CameraButton from "@/components/CameraButton";
 import OfflineIndicator from "@/components/OfflineIndicator";
 import ConfirmationModal from "@/components/ConfirmationModal";
 import AnalysisModal from "@/components/AnalysisModal";
+import ManualInputModal from "@/components/ManualInputModal";
 import { scanImage, analyzeProduct } from "@/lib/ocr";
 import { useToast } from "@/hooks/use-toast";
 import { Loader2 } from "lucide-react";
 
-type ScanState = "idle" | "scanning" | "processing" | "recognized" | "searching" | "confirm" | "analysis";
+type ScanState = "idle" | "scanning" | "processing" | "recognized" | "searching" | "manual_input" | "confirm" | "analysis";
 
 interface ScanResult {
   productName: string;
@@ -60,19 +61,8 @@ export default function Home() {
       await new Promise(resolve => setTimeout(resolve, 1500));
       
       if (!result.found) {
-        // Product not found in local database - show "searching..."
-        setScanState("searching");
-        
-        // Simulate searching (in real app, this would be an API call)
-        await new Promise(resolve => setTimeout(resolve, 2000));
-        
-        toast({
-          title: "Продуктът не е намерен",
-          description: result.message || "Не успяхме да намерим този продукт в нашата база данни.",
-          variant: "destructive",
-        });
-        setScanState("idle");
-        setRecognizedName("");
+        // Product not found in local database - ask user for manual input
+        setScanState("manual_input");
         return;
       }
 
@@ -120,6 +110,54 @@ export default function Home() {
         description: "Снимката на състава помага за по-точен онлайн анализ и намиране на информация за продукта.",
       });
     }
+    setScanState("idle");
+    setScanResult(null);
+    setRecognizedName("");
+  };
+
+  const handleManualSearch = async (manufacturer: string, productName: string) => {
+    try {
+      setScanState("searching");
+      
+      // Combine manufacturer and product name for search
+      const searchQuery = [manufacturer, productName].filter(Boolean).join(' ');
+      
+      // Search for the product
+      const result = await analyzeProduct(searchQuery);
+      
+      if (!result.found) {
+        toast({
+          title: "Продуктът не е намерен",
+          description: "Не успяхме да намерим този продукт в нашата база данни.",
+          variant: "destructive",
+        });
+        setScanState("idle");
+        setRecognizedName("");
+        return;
+      }
+
+      // Set scan result and show confirmation
+      setScanResult({
+        productName: result.product.name,
+        composition: result.product.composition,
+        confidence: 95,
+        productId: result.product.id,
+        analysis: result.analysis,
+      });
+      
+      setScanState("confirm");
+    } catch (error) {
+      console.error("Manual search error:", error);
+      toast({
+        title: "Грешка",
+        description: "Възникна проблем при търсенето. Моля опитайте отново.",
+        variant: "destructive",
+      });
+      setScanState("idle");
+    }
+  };
+
+  const handleManualCancel = () => {
     setScanState("idle");
     setScanResult(null);
     setRecognizedName("");
@@ -212,6 +250,12 @@ export default function Home() {
           </div>
         )}
       </main>
+
+      <ManualInputModal
+        open={scanState === "manual_input"}
+        onSearch={handleManualSearch}
+        onCancel={handleManualCancel}
+      />
 
       {scanResult && (
         <>

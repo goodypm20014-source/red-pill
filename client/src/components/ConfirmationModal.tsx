@@ -97,14 +97,14 @@ export default function ConfirmationModal({
             variant="outline"
             onClick={onCancel}
             className="flex-1"
-            data-testid="button-cancel"
+            data-testid={productNotFound ? "button-manual-input" : "button-cancel-scan"}
           >
             {productNotFound ? "Ръчно въвеждане" : "Не"}
           </Button>
           <Button
             onClick={onConfirm}
             className="flex-1"
-            data-testid="button-confirm"
+            data-testid={productNotFound ? "button-second-scan" : "button-confirm-scan"}
           >
             {productNotFound ? "Втора снимка" : "Да"}
           </Button>

@@ -47,12 +47,14 @@ export default function Home() {
       setOcrTextForUpload(ocrText);
       
       if (!ocrText || ocrText.trim().length === 0) {
-        toast({
-          title: "Грешка при сканиране",
-          description: "Не успяхме да разпознаем текст от изображението. Моля опитайте отново.",
-          variant: "destructive",
+        // OCR failed completely - show modal with manual input option
+        setScanResult({
+          productName: "Не е разпознат",
+          composition: "",
+          confidence: 0,
+          productId: undefined,
         });
-        setScanState("idle");
+        setScanState("confirm");
         return;
       }
 
@@ -200,29 +202,45 @@ export default function Home() {
       // Combine manufacturer and product name for search
       const searchQuery = [manufacturer, productName].filter(Boolean).join(' ');
       
-      // Layer 2: Search in our server database (PostgreSQL)
-      const result = await analyzeProduct(searchQuery);
+      // Layer 1: Simple fuzzy search in database (NOT OCR analysis)
+      const searchResponse = await fetch(`/api/products/search?q=${encodeURIComponent(searchQuery)}`);
+      const products = await searchResponse.json();
       
-      if (!result.found) {
-        // Layer 3: Search in external APIs (Open Food Facts, etc.)
-        console.log("🌐 Product not in database, searching external APIs...");
+      if (products && products.length > 0) {
+        // Found in database! Use first result
+        const product = products[0];
         
-        const onlineResult = await searchOnline(searchQuery);
+        setScanResult({
+          productName: product.name,
+          composition: product.composition,
+          confidence: 95,
+          productId: product.id,
+          analysis: null, // Will be loaded in analysis page
+        });
         
-        if (!onlineResult.found) {
-          toast({
-            title: "Продуктът не е намерен",
-            description: "Не успяхме да намерим този продукт нито в нашата база данни, нито в онлайн източници.",
-            variant: "destructive",
-          });
-          setScanState("idle");
-          setRecognizedName("");
-          return;
-        }
-        
-        // Found online! Show toast
+        setScanState("confirm");
+        return;
+      }
+      
+      // Layer 2: Search in external APIs (Open Food Facts, etc.)
+      console.log("🌐 Product not in database, searching external APIs...");
+      
+      const onlineResult = await searchOnline(searchQuery);
+      
+      if (!onlineResult.found) {
         toast({
-          title: "✅ Намерен онлайн!",
+          title: "Продуктът не е намерен",
+          description: "Не успяхме да намерим този продукт нито в нашата база данни, нито в онлайн източници.",
+          variant: "destructive",
+        });
+        setScanState("idle");
+        setRecognizedName("");
+        return;
+      }
+      
+      // Found online! Show toast
+      toast({
+        title: "✅ Намерен онлайн!",
           description: `${onlineResult.product.name} - добавен в базата данни`,
         });
         
@@ -236,19 +254,6 @@ export default function Home() {
         });
         
         setScanState("confirm");
-        return;
-      }
-
-      // Found in database! Set scan result and show confirmation
-      setScanResult({
-        productName: result.product.name,
-        composition: result.product.composition,
-        confidence: 95,
-        productId: result.product.id,
-        analysis: result.analysis,
-      });
-      
-      setScanState("confirm");
     } catch (error) {
       console.error("Manual search error:", error);
       toast({

@@ -101,7 +101,13 @@ The API uses PostgreStorage (PostgreSQL database) with a defined IStorage interf
 - **Normalization**: Handles "&" → "and" conversion for multi-component products, splits number+unit combos ("500mg" → ["500", "mg"])
 - **Brand Filtering**: Rejects brand-only matches as too generic
 
-**Manual Input Fallback**: When OCR fails to find a product match (common with graphical product designs, stylized fonts, or complex logos), the app automatically displays a manual input modal with humorous "AI needs natural intelligence help" messaging. Users enter manufacturer and product name for manual search using the same fuzzy matching engine. This ensures graceful degradation when OCR limitations are encountered (e.g., Cellucor C4 Sport with graphical logo design).
+**Manual Input Fallback**: When OCR fails (empty text from dark backgrounds, noisy text from graphical logos, or no product match), the app shows a confirmation modal with two options:
+- **"Втора снимка" (Second Scan)**: User can photograph the ingredient list for better identification
+- **"Ръчно въвеждане" (Manual Input)**: Opens manual input modal where users enter manufacturer + product name
+
+Manual search uses **direct fuzzy search** (`/api/products/search`) bypassing OCR token verification. This ensures clean user input (e.g., "Scitec ZMB", "Cellucor C4 Sport") successfully finds products even when OCR completely fails. Successfully tested with:
+- Scitec Nutrition ZMB (white text on black background → empty OCR)
+- Cellucor C4 Sport Pre-Workout (graphical logo → noisy OCR like "CELLUCOR eke PREZWORKOUT")
 
 ### Analysis Engine
 

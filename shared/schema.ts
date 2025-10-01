@@ -47,9 +47,9 @@ export const productImages = pgTable("product_images", {
   width: integer("width"), // Image width in pixels
   height: integer("height"), // Image height in pixels
   sizeBytes: integer("size_bytes"), // File size in bytes
-  phash64: text("phash64").notNull(), // 64-bit perceptual hash (16 hex chars) for image similarity
-  hashMethod: text("hash_method").notNull().default('dhash64'), // Hash algorithm used
-  hashVersion: integer("hash_version").notNull().default(1), // Hash version for future upgrades
+  phash64: text("phash64"), // 64-bit perceptual hash (16 hex chars) for image similarity (nullable until computed)
+  hashMethod: text("hash_method").default('dhash64'), // Hash algorithm used
+  hashVersion: integer("hash_version").default(1), // Hash version for future upgrades
   qualityScore: real("quality_score").notNull().default(0), // Image quality metric for bestImage selection
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });

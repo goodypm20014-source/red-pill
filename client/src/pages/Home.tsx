@@ -149,6 +149,21 @@ export default function Home() {
     fileInputRef.current?.click();
   };
 
+  const handleLongPress = () => {
+    // Open file picker for upload (without camera capture)
+    if (fileInputRef.current) {
+      // Temporarily remove capture attribute to allow gallery selection
+      fileInputRef.current.removeAttribute('capture');
+      fileInputRef.current.click();
+      // Restore capture attribute after selection
+      setTimeout(() => {
+        if (fileInputRef.current) {
+          fileInputRef.current.setAttribute('capture', 'environment');
+        }
+      }, 100);
+    }
+  };
+
   const handleConfirm = () => {
     // Check if product was not found (confidence === 0)
     if (scanResult && scanResult.confidence === 0) {
@@ -448,6 +463,7 @@ export default function Home() {
           loading={scanState === "scanning" || scanState === "processing"}
           disabled={scanState === "processing" || scanState === "recognized"}
           onClick={handleCameraClick}
+          onLongPress={handleLongPress}
           data-testid="button-camera"
         />
         

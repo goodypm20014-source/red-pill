@@ -1,4 +1,5 @@
-import { Camera, Loader2 } from "lucide-react";
+import { useState, useRef, useEffect } from "react";
+import { Camera, Loader2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 interface CameraButtonProps {
@@ -6,36 +7,162 @@ interface CameraButtonProps {
   loading?: boolean;
   disabled?: boolean;
   onClick: () => void;
+  onLongPress: () => void;
 }
 
-export default function CameraButton({ mode, loading = false, disabled = false, onClick }: CameraButtonProps) {
+const LONG_PRESS_DURATION = 2000; // 2 seconds
+
+export default function CameraButton({ mode, loading = false, disabled = false, onClick, onLongPress }: CameraButtonProps) {
   const isNameMode = mode === "name";
+  const [isLongPressing, setIsLongPressing] = useState(false);
+  const [longPressProgress, setLongPressProgress] = useState(0);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const progressIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const startTimeRef = useRef<number>(0);
+  const pointerIdRef = useRef<number | null>(null);
+  
+  const clearTimers = () => {
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    if (progressIntervalRef.current) {
+      clearInterval(progressIntervalRef.current);
+      progressIntervalRef.current = null;
+    }
+  };
+
+  const handlePressStart = (e: React.PointerEvent) => {
+    if (loading || disabled) return;
+    
+    // Capture pointer to ensure we get pointerup even if moved off element
+    if (e.currentTarget instanceof Element) {
+      e.currentTarget.setPointerCapture(e.pointerId);
+      pointerIdRef.current = e.pointerId;
+    }
+    
+    setIsLongPressing(true);
+    setLongPressProgress(0);
+    startTimeRef.current = Date.now();
+    
+    // Update progress every 50ms
+    progressIntervalRef.current = setInterval(() => {
+      const elapsed = Date.now() - startTimeRef.current;
+      const progress = Math.min((elapsed / LONG_PRESS_DURATION) * 100, 100);
+      setLongPressProgress(progress);
+    }, 50);
+    
+    // Trigger long press after 2 seconds
+    timerRef.current = setTimeout(() => {
+      setIsLongPressing(false);
+      setLongPressProgress(0);
+      clearTimers();
+      onLongPress();
+    }, LONG_PRESS_DURATION);
+  };
+
+  const handlePressEnd = () => {
+    if (loading || disabled) return;
+    
+    const elapsed = Date.now() - startTimeRef.current;
+    const wasLongPressing = isLongPressing;
+    
+    clearTimers();
+    
+    // If released before 2 seconds, treat as regular click
+    if (elapsed < LONG_PRESS_DURATION && wasLongPressing) {
+      onClick();
+      setIsLongPressing(false);
+      setLongPressProgress(0);
+    } else if (!wasLongPressing) {
+      // Not in long press state, just reset
+      setIsLongPressing(false);
+      setLongPressProgress(0);
+    }
+    // If long press completed (elapsed >= LONG_PRESS_DURATION), 
+    // the timeout already handled cleanup
+  };
+
+  // Cleanup on unmount
+  useEffect(() => {
+    return () => clearTimers();
+  }, []);
+
+  // Reset long-press state if loading or disabled changes mid-press
+  useEffect(() => {
+    if ((loading || disabled) && isLongPressing) {
+      clearTimers();
+      setIsLongPressing(false);
+      setLongPressProgress(0);
+    }
+  }, [loading, disabled, isLongPressing]);
   
   return (
     <div className="flex flex-col items-center gap-6">
-      <Button
-        size="icon"
-        onClick={onClick}
-        disabled={loading || disabled}
-        className={`w-48 h-48 rounded-full shadow-xl hover-elevate active-elevate-2 transition-all ${
-          isNameMode 
-            ? "bg-primary hover:bg-primary" 
-            : "bg-chart-3 hover:bg-chart-3"
-        }`}
-        data-testid={isNameMode ? "button-scan-name" : "button-scan-composition"}
-      >
-        {loading ? (
-          <Loader2 className="w-12 h-12 text-white animate-spin" />
-        ) : (
-          <Camera className="w-12 h-12 text-white" />
+      <div className="relative">
+        <Button
+          size="icon"
+          onPointerDown={handlePressStart}
+          onPointerUp={handlePressEnd}
+          onPointerCancel={handlePressEnd}
+          disabled={loading || disabled}
+          className={`w-48 h-48 rounded-full shadow-xl hover-elevate active-elevate-2 transition-all ${
+            isNameMode 
+              ? "bg-primary hover:bg-primary" 
+              : "bg-chart-3 hover:bg-chart-3"
+          }`}
+          data-testid={isNameMode ? "button-scan-name" : "button-scan-composition"}
+        >
+          {loading ? (
+            <Loader2 className="w-12 h-12 text-white animate-spin" data-testid="icon-loading" />
+          ) : isLongPressing ? (
+            <Upload className="w-12 h-12 text-white" data-testid="icon-upload" />
+          ) : (
+            <Camera className="w-12 h-12 text-white" data-testid="icon-camera" />
+          )}
+        </Button>
+        
+        {/* Progress ring for long press */}
+        {isLongPressing && (
+          <svg
+            className="absolute top-0 left-0 w-48 h-48 -rotate-90"
+            viewBox="0 0 192 192"
+          >
+            <circle
+              cx="96"
+              cy="96"
+              r="92"
+              stroke="white"
+              strokeWidth="4"
+              fill="none"
+              opacity="0.3"
+            />
+            <circle
+              cx="96"
+              cy="96"
+              r="92"
+              stroke="white"
+              strokeWidth="4"
+              fill="none"
+              strokeDasharray={`${2 * Math.PI * 92}`}
+              strokeDashoffset={`${2 * Math.PI * 92 * (1 - longPressProgress / 100)}`}
+              className="transition-all duration-50"
+            />
+          </svg>
         )}
-      </Button>
-      <span className="text-lg font-semibold text-foreground text-center">
+      </div>
+      
+      <span 
+        className="text-lg font-semibold text-foreground text-center"
+        data-testid="text-camera-label"
+      >
         {loading 
           ? "Обработва се..." 
-          : isNameMode 
-            ? "Снимай името" 
-            : "Снимай състава"
+          : isLongPressing
+            ? "Задръж за качване..."
+            : isNameMode 
+              ? "Снимай името" 
+              : "Снимай състава"
         }
       </span>
     </div>

@@ -33,10 +33,11 @@ External findings and vision-identified products are automatically saved to Post
 
 **Recognition Flow:**
 1. **Tesseract OCR (Offline)** → Attempts text extraction first (works 100% offline)
-2. **Auto-Detection** → If OCR returns < 5 characters or empty → automatic fallback
-3. **Gemini Vision AI (Smart Fallback)** → Activates automatically for complex labels (1,500 free calls/day)
-4. **4-Layer Search** → Searches local DB, external APIs, transliteration matching
-5. **Manual Input** → If both methods fail, user can enter manually or trigger Deep Search
+2. **Auto-Detection** → If OCR returns < 5 characters or empty → check cache
+3. **localStorage Cache (60s)** → If same product scanned < 60s ago → reuse from DB (no API call)
+4. **Gemini Vision AI (Smart Fallback)** → Activates automatically for complex labels (1,500 free calls/day)
+5. **4-Layer Search** → Searches local DB, external APIs, transliteration matching
+6. **Manual Input** → If both methods fail, user can enter manually or trigger Deep Search
 
 **Why Hybrid?**
 - ✅ **Designer fonts**: Gemini handles stylized text that defeats traditional OCR

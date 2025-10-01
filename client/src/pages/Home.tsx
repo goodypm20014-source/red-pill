@@ -53,8 +53,77 @@ export default function Home() {
       let finalOcrText = ocrText;
       
       if (!hasValidOCR) {
-        // OCR failed or returned too little text - automatically use Gemini Vision
-        console.log('📸 Offline OCR insufficient, switching to AI Vision...');
+        // OCR failed - check if we have a recent scan in cache
+        console.log('📸 Offline OCR insufficient, checking cache...');
+        
+        // Get last scanned product from localStorage
+        const lastScannedStr = localStorage.getItem('lastScannedProduct');
+        if (lastScannedStr) {
+          try {
+            const lastScanned = JSON.parse(lastScannedStr);
+            const timeSinceLastScan = Date.now() - (lastScanned.timestamp || 0);
+            
+            // If last scan was within 60 seconds, reuse it automatically
+            if (timeSinceLastScan < 60000 && lastScanned.id) { // 60 seconds
+              console.log(`🔄 Reusing recent scan: ${lastScanned.name}`);
+              toast({
+                title: "Кеширан продукт (офлайн)",
+                description: `Използвам наскоро сканиран: ${lastScanned.name}`,
+                variant: "default",
+                duration: 3000,
+              });
+              
+              // Fetch product details from database
+              try {
+                const productResponse = await fetch(`/api/products/${lastScanned.id}`);
+                const product = await productResponse.json();
+                
+                const analysisResponse = await fetch(`/api/analysis/${lastScanned.id}`);
+                const analysis = await analysisResponse.json();
+                
+                // Show recognized name
+                setRecognizedName(product.name);
+                setScanState("recognized");
+                await new Promise(resolve => setTimeout(resolve, 1500));
+                
+                // Upload new image for this scan
+                let imageUrl: string | undefined;
+                let matchScore: number | undefined;
+                try {
+                  const uploadResult = await uploadProductImage(
+                    product.id,
+                    file,
+                    product.name
+                  );
+                  imageUrl = uploadResult.imageUrl;
+                  matchScore = uploadResult.matchScore;
+                } catch (error) {
+                  console.error('Image upload failed:', error);
+                }
+                
+                setScanResult({
+                  productName: product.name,
+                  composition: product.composition,
+                  confidence: 90,
+                  productId: product.id,
+                  analysis,
+                  imageUrl,
+                  matchScore,
+                });
+                setScanState("confirm");
+                return;
+              } catch (error) {
+                console.error('Failed to fetch cached product:', error);
+                // Continue to AI scan if fetch fails
+              }
+            }
+          } catch (e) {
+            console.error('Failed to parse cached product:', e);
+          }
+        }
+        
+        // Use Gemini Vision
+        console.log('📸 Using AI Vision for recognition...');
         toast({
           title: "Използвам AI визия",
           description: "Офлайн разпознаването не успя, превключвам към AI...",
@@ -73,6 +142,17 @@ export default function Home() {
             setRecognizedName(extractedName);
             setScanState("recognized");
             await new Promise(resolve => setTimeout(resolve, 1500));
+            
+            // Cache product in localStorage for quick reuse
+            try {
+              localStorage.setItem('lastScannedProduct', JSON.stringify({
+                id: visionResult.product.id,
+                name: visionResult.product.name,
+                timestamp: Date.now()
+              }));
+            } catch (e) {
+              console.error('Failed to cache product:', e);
+            }
             
             // Upload image
             let imageUrl: string | undefined;

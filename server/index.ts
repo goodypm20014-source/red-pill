@@ -9,6 +9,30 @@ app.use(express.urlencoded({ extended: false }));
 // Serve product images
 app.use('/product-images', express.static('public/product-images'));
 
+// Cache headers middleware (must be before routes)
+app.use((req, res, next) => {
+  const reqPath = req.path;
+  
+  // Aggressively cache hashed assets (Vite generates content-hashed filenames)
+  if (reqPath.startsWith('/assets/') || /\.(js|css|woff2?|ttf|eot|svg|png|jpg|jpeg|gif|webp|ico)$/.test(reqPath)) {
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+  }
+  // Never cache API endpoints (including /api/version)
+  else if (reqPath.startsWith('/api/')) {
+    res.setHeader('Cache-Control', 'no-store, must-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+  }
+  // Never cache app shell (index.html, service worker, SPA deep links)
+  else if (!reqPath.startsWith('/product-images/')) {
+    res.setHeader('Cache-Control', 'no-store, must-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+  }
+  
+  next();
+});
+
 app.use((req, res, next) => {
   const start = Date.now();
   const path = req.path;

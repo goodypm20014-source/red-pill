@@ -68,6 +68,24 @@ initializeOCR().catch(console.error);
 
 export async function registerRoutes(app: Express): Promise<Server> {
   
+  // Version check endpoint
+  app.get('/api/version', async (req, res) => {
+    try {
+      // Read package.json for version info
+      const packageJson = JSON.parse(
+        await fs.promises.readFile(path.join(import.meta.dirname, '..', 'package.json'), 'utf-8')
+      );
+      
+      res.json({
+        version: packageJson.version || '1.0.0',
+        buildTime: new Date().toISOString(),
+        env: process.env.NODE_ENV || 'production'
+      });
+    } catch (error) {
+      res.status(500).json({ error: 'Failed to get version info' });
+    }
+  });
+  
   // Get all products
   app.get('/api/products', async (req, res) => {
     try {

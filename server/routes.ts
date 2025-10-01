@@ -288,10 +288,17 @@ Be precise with the brand and product name. If you can't read it clearly, return
 
       console.log(`✅ Gemini Vision identified: ${visionData.name}`);
 
-      // Search for EXACT match only (no fuzzy search to avoid false positives)
+      // Search for EXACT match (normalize special characters to avoid misses)
       const allProducts = await storage.getAllProducts();
+      const normalizeForMatch = (str: string) => 
+        str.toLowerCase()
+          .replace(/[®™©℠]/g, '') // Remove trademark symbols
+          .replace(/\s+/g, ' ')    // Normalize whitespace
+          .trim();
+      
+      const normalizedVisionName = normalizeForMatch(visionData.name);
       const exactMatch = allProducts.find(p => 
-        p.name.toLowerCase() === visionData.name.toLowerCase()
+        normalizeForMatch(p.name) === normalizedVisionName
       );
       
       if (exactMatch) {
@@ -360,7 +367,9 @@ Be precise with the brand and product name. If you can't read it clearly, return
         searchTerms: [
           visionData.name.toLowerCase(),
           ...visionData.name.toLowerCase().split(/\s+/).filter(w => w.length > 2)
-        ]
+        ],
+        bestImageId: null,
+        imagesCount: 0
       };
       
       const savedProduct = await storage.addProduct(newProduct);
@@ -429,7 +438,15 @@ Be precise with the brand and product name. If you can't read it clearly, return
         productId,
         ocrText,
         matchScore: result.matchScore,
-        imageUrl: result.imageUrl
+        imageUrl: result.imageUrl,
+        originalImageUrl: null,
+        width: null,
+        height: null,
+        sizeBytes: null,
+        phash64: null,
+        hashMethod: 'dhash64',
+        hashVersion: 1,
+        qualityScore: result.matchScore
       });
 
       // Get current best image to check if upgrade needed
@@ -440,7 +457,10 @@ Be precise with the brand and product name. If you can't read it clearly, return
         const currentBestImage = await storage.getProductImageById(currentBestImageId);
         
         // If new image has higher score, replace the old one
-        if (currentBestImage && savedImage.matchScore > currentBestImage.matchScore) {
+        if (currentBestImage && 
+            savedImage.matchScore !== null && 
+            currentBestImage.matchScore !== null &&
+            savedImage.matchScore > currentBestImage.matchScore) {
           const objectStorageService = new ObjectStorageService();
           
           // Delete old image from Object Storage

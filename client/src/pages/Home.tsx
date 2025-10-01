@@ -480,12 +480,29 @@ export default function Home() {
         description: result.message,
       });
 
+      // Upload image and calculate match score
+      let imageUrl: string | undefined;
+      let matchScore: number | undefined;
+      try {
+        const uploadResult = await uploadProductImage(
+          result.product.id,
+          selectedFile,
+          result.product.name
+        );
+        imageUrl = uploadResult.imageUrl;
+        matchScore = uploadResult.matchScore;
+      } catch (error) {
+        console.error('Image upload failed:', error);
+      }
+
       setScanResult({
         productName: result.product.name,
         composition: result.product.composition,
         confidence: 90,
         productId: result.product.id,
         analysis: result.analysis,
+        imageUrl,
+        matchScore,
       });
 
       setScanState("confirm");

@@ -198,13 +198,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Claude Vision deep search (premium, 60-second processing)
+  // Google Gemini Vision deep search (FREE, 1500 calls/day)
   app.post('/api/vision-search', upload.single('image'), async (req: any, res) => {
     // Check for API key
-    if (!process.env.ANTHROPIC_API_KEY) {
+    if (!process.env.GEMINI_API_KEY) {
       return res.status(503).json({ 
         error: 'Vision search unavailable',
-        message: 'ANTHROPIC_API_KEY not configured'
+        message: 'GEMINI_API_KEY not configured'
       });
     }
 
@@ -220,24 +220,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const imageBuffer = await fs.promises.readFile(uploadedFilePath);
       const base64Image = imageBuffer.toString('base64');
       
-      console.log('🔮 Starting Claude Vision deep search...');
+      console.log('🔮 Starting Gemini Vision deep search...');
       
-      // Dynamic import of Anthropic (only when needed)
-      const Anthropic = (await import('@anthropic-ai/sdk')).default;
-      const anthropic = new Anthropic({
-        apiKey: process.env.ANTHROPIC_API_KEY,
+      // Dynamic import of Google Gemini (only when needed)
+      // Reference: blueprint:javascript_gemini - using gemini-2.5-flash model
+      const { GoogleGenAI } = await import('@google/genai');
+      const ai = new GoogleGenAI({
+        apiKey: process.env.GEMINI_API_KEY || '',
       });
 
-      // Call Claude Vision API
-      const response = await anthropic.messages.create({
-        model: "claude-sonnet-4-20250514", // Latest Claude model
-        max_tokens: 1024,
-        messages: [{
-          role: "user",
-          content: [
-            {
-              type: "text",
-              text: `Analyze this supplement product image and extract:
+      // Call Gemini Vision API
+      const response = await ai.models.generateContent({
+        model: "gemini-2.5-flash", // Latest Gemini Flash model - FREE tier
+        contents: [
+          {
+            inlineData: {
+              data: base64Image,
+              mimeType: "image/jpeg",
+            },
+          },
+          `Analyze this supplement product image and extract:
 1. Product brand and name (exact text)
 2. Key active ingredients with dosages
 3. Product type (capsules, tablets, powder, etc.)
@@ -250,47 +252,41 @@ Return ONLY a JSON object with this structure:
 }
 
 Be precise with the brand and product name. If you can't read it clearly, return null.`
-            },
-            {
-              type: "image",
-              source: {
-                type: "base64",
-                media_type: "image/jpeg",
-                data: base64Image
-              }
-            }
-          ]
-        }]
+        ]
       });
 
       // Parse response
-      const textContent = response.content.find((c: any) => c.type === 'text') as any;
-      if (!textContent) {
-        throw new Error('No text response from Claude');
+      const responseText = response.text;
+      if (!responseText) {
+        throw new Error('No text response from Gemini');
       }
 
       let visionData;
       try {
-        visionData = JSON.parse(textContent.text);
+        // Try to parse as JSON (remove markdown code blocks if present)
+        const jsonMatch = responseText.match(/```json\s*([\s\S]*?)\s*```/) || 
+                         responseText.match(/```\s*([\s\S]*?)\s*```/);
+        const jsonText = jsonMatch ? jsonMatch[1] : responseText;
+        visionData = JSON.parse(jsonText.trim());
       } catch {
         // If not JSON, try to extract product name from text
-        const nameMatch = textContent.text.match(/name[":]+\s*["']?([^"'\n]+)["']?/i);
+        const nameMatch = responseText.match(/name[":]+\s*["']?([^"'\n]+)["']?/i);
         if (nameMatch) {
           visionData = { name: nameMatch[1].trim() };
         } else {
-          throw new Error('Could not parse Claude response');
+          throw new Error('Could not parse Gemini response');
         }
       }
 
       if (!visionData.name) {
-        console.log('❌ Claude Vision could not identify product');
+        console.log('❌ Gemini Vision could not identify product');
         return res.json({
           found: false,
           message: 'AI визията не успя да идентифицира продукта'
         });
       }
 
-      console.log(`✅ Claude Vision identified: ${visionData.name}`);
+      console.log(`✅ Gemini Vision identified: ${visionData.name}`);
 
       // Search for product in database
       const searchResults = await storage.searchProducts(visionData.name);

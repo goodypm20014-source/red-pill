@@ -388,10 +388,27 @@ Be precise with the brand and product name. If you can't read it clearly, return
       });
 
     } catch (error: any) {
-      console.error('Vision search error:', error);
+      console.error('❌ Vision search error:', error);
+      console.error('Error details:', {
+        name: error.name,
+        message: error.message,
+        stack: error.stack?.substring(0, 200),
+        cause: error.cause,
+      });
+      
+      // Provide user-friendly error message
+      let userMessage = error.message;
+      if (error.message?.includes('API key')) {
+        userMessage = 'Gemini API key е невалиден';
+      } else if (error.message?.includes('quota')) {
+        userMessage = 'Превишен лимит на API заявки';
+      } else if (error.message?.includes('parse')) {
+        userMessage = 'Не успях да разчета отговора на AI';
+      }
+      
       res.status(500).json({ 
         error: 'Vision search failed',
-        message: error.message 
+        message: userMessage || 'Възникна грешка при разпознаване'
       });
     } finally {
       // Clean up uploaded file

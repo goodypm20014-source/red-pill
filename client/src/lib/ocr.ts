@@ -10,7 +10,8 @@ export async function visionScanImage(imageFile: File) {
   });
 
   if (!response.ok) {
-    throw new Error('Failed to scan image with Vision AI');
+    const errorData = await response.json().catch(() => ({ message: 'Неизвестна грешка' }));
+    throw new Error(errorData.message || 'Failed to scan image with Vision AI');
   }
 
   const data = await response.json();

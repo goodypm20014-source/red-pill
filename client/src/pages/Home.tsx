@@ -129,7 +129,23 @@ export default function Home() {
       setScanState("manual_input");
       return;
     }
-    fileInputRef.current?.click();
+    
+    // On mobile devices, capture="environment" will show camera/gallery menu
+    // On desktop, just open file picker
+    if (fileInputRef.current) {
+      // Detect if mobile device
+      const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+      
+      if (isMobile) {
+        // Mobile: capture attribute is already set, will show native menu
+        fileInputRef.current.setAttribute('capture', 'environment');
+      } else {
+        // Desktop: remove capture to avoid confusion (no camera menu available)
+        fileInputRef.current.removeAttribute('capture');
+      }
+      
+      fileInputRef.current.click();
+    }
   };
 
   const handleLongPress = () => {

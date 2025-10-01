@@ -154,19 +154,40 @@ export default function Home() {
               console.error('Failed to cache product:', e);
             }
             
-            // Upload image
+            // Use best image from database if available (AI Vision found it)
             let imageUrl: string | undefined;
             let matchScore: number | undefined;
-            try {
-              const uploadResult = await uploadProductImage(
+            
+            if (visionResult.bestImage) {
+              // AI Vision found product with existing image - use that for display
+              imageUrl = visionResult.bestImage.imageUrl;
+              matchScore = visionResult.bestImage.matchScore;
+              console.log('📸 Using best image from database:', imageUrl);
+              
+              // But also upload user's photo in background for potential quality upgrade
+              uploadProductImage(
                 visionResult.product.id,
                 file,
                 recognizedProductName
-              );
-              imageUrl = uploadResult.imageUrl;
-              matchScore = uploadResult.matchScore;
-            } catch (error) {
-              console.error('Image upload failed:', error);
+              ).then(() => {
+                console.log('📤 Background uploaded user photo for potential upgrade');
+              }).catch(error => {
+                console.error('Background upload failed:', error);
+              });
+            } else {
+              // No existing image - upload user's photo
+              try {
+                const uploadResult = await uploadProductImage(
+                  visionResult.product.id,
+                  file,
+                  recognizedProductName
+                );
+                imageUrl = uploadResult.imageUrl;
+                matchScore = uploadResult.matchScore;
+                console.log('📤 Uploaded new product image');
+              } catch (error) {
+                console.error('Image upload failed:', error);
+              }
             }
 
             setScanResult({
@@ -480,19 +501,40 @@ export default function Home() {
         description: result.message,
       });
 
-      // Upload image and calculate match score
+      // Use best image from database if available (AI Vision found it)
       let imageUrl: string | undefined;
       let matchScore: number | undefined;
-      try {
-        const uploadResult = await uploadProductImage(
+      
+      if (result.bestImage) {
+        // AI Vision found product with existing image - use that for display
+        imageUrl = result.bestImage.imageUrl;
+        matchScore = result.bestImage.matchScore;
+        console.log('📸 Using best image from database:', imageUrl);
+        
+        // But also upload user's photo in background for potential quality upgrade
+        uploadProductImage(
           result.product.id,
           selectedFile,
           result.product.name
-        );
-        imageUrl = uploadResult.imageUrl;
-        matchScore = uploadResult.matchScore;
-      } catch (error) {
-        console.error('Image upload failed:', error);
+        ).then(() => {
+          console.log('📤 Background uploaded user photo for potential upgrade');
+        }).catch(error => {
+          console.error('Background upload failed:', error);
+        });
+      } else {
+        // No existing image - upload user's photo
+        try {
+          const uploadResult = await uploadProductImage(
+            result.product.id,
+            selectedFile,
+            result.product.name
+          );
+          imageUrl = uploadResult.imageUrl;
+          matchScore = uploadResult.matchScore;
+          console.log('📤 Uploaded new product image');
+        } catch (error) {
+          console.error('Image upload failed:', error);
+        }
       }
 
       setScanResult({

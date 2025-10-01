@@ -305,12 +305,24 @@ Be precise with the brand and product name. If you can't read it clearly, return
           }
         }
 
+        // Get best product image if available
+        let bestImage = null;
+        console.log(`🔍 Checking for best image. bestImageId: ${exactMatch.bestImageId}`);
+        if (exactMatch.bestImageId) {
+          bestImage = await storage.getProductImageById(exactMatch.bestImageId);
+          console.log(`📸 Best image found:`, bestImage ? bestImage.imageUrl : 'undefined');
+        }
+
         return res.json({
           found: true,
           product: exactMatch,
           analysis,
           source: 'vision_api',
           visionData,
+          bestImage: bestImage ? {
+            imageUrl: bestImage.imageUrl,
+            matchScore: bestImage.matchScore || undefined
+          } : undefined,
           message: 'Продуктът е намерен чрез AI визия'
         });
       }

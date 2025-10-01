@@ -27,24 +27,24 @@ PostgreSQL with Drizzle ORM is used for data storage, defining typed schemas for
 4.  **Claude Vision API**: Premium visual product recognition for complex labels.
 External findings and vision-identified products are automatically saved to PostgreSQL, creating a self-enriching database.
 
-### OCR and Recognition Pipeline (Hybrid: Offline-First with AI Fallback)
+### OCR and Recognition Pipeline (SIMPLIFIED: Gemini Vision Only)
 
-**HYBRID APPROACH:** Intelligent automatic fallback system for optimal accuracy.
+**SIMPIFIED APPROACH (Oct 2025):** Native camera integration with direct Gemini Vision recognition.
 
 **Recognition Flow:**
-1. **Tesseract OCR (Offline)** → Attempts text extraction first (works 100% offline)
-2. **Auto-Detection** → If OCR returns < 5 characters or empty → check cache
-3. **localStorage Cache (60s)** → If same product scanned < 60s ago → reuse from DB (no API call)
-4. **Gemini Vision AI (Smart Fallback)** → Activates automatically for complex labels (1,500 free calls/day)
-5. **4-Layer Search** → Searches local DB, external APIs, transliteration matching
-6. **Manual Input** → If both methods fail, user can enter manually or trigger Deep Search
+1. **Native Camera Menu** → HTML5 `capture="environment"` attribute opens native Android/iOS camera/gallery picker
+2. **Gemini Vision AI (Only)** → Directly recognizes product name from image (no Tesseract OCR pre-processing)
+3. **4-Layer Search** → Searches local DB, external APIs, transliteration matching
+4. **Manual Input** → If Vision fails, user can enter product name or trigger Deep Search
 
-**Why Hybrid?**
-- ✅ **Designer fonts**: Gemini handles stylized text that defeats traditional OCR
-- ✅ **Offline-capable**: Tesseract works without internet for simple labels
-- ✅ **Smart**: Automatically chooses best method based on OCR confidence
+**Why Simplified?**
+- ✅ **Native UX**: System camera/gallery picker (no custom UI needed)
+- ✅ **Higher accuracy**: Gemini Vision handles all fonts, languages, and layouts better than Tesseract
+- ✅ **Simpler code**: ~285 lines reduced to ~80 lines in handleFileSelect function
 - ✅ **Free tier**: Gemini provides 1,500 vision calls/day (sufficient for ~50 users/day)
-- ✅ **No waiting**: User sees immediate feedback about which method is used
+- ✅ **Faster**: No OCR pre-processing step, direct to AI Vision
+
+**Previous Hybrid Approach Removed:** Tesseract OCR was completely removed as it failed to recognize Bulgarian text accurately, producing gibberish results. Gemini Vision now handles all text recognition.
 
 Images are compressed, stored in Replit Object Storage, and upgraded based on user contributions. The product matching system uses exact, fuzzy, and transliteration-based matching with reverse verification for accuracy, including strict numeric matching and cross-language support.
 

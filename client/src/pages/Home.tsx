@@ -6,7 +6,7 @@ import ConfirmationModal from "@/components/ConfirmationModal";
 import AnalysisModal from "@/components/AnalysisModal";
 import ManualInputModal from "@/components/ManualInputModal";
 import DeepSearchModal from "@/components/DeepSearchModal";
-import { scanImage, analyzeProduct, searchOnline, visionScanImage } from "@/lib/ocr";
+import { visionScanImage, searchOnline } from "@/lib/ocr";
 import { uploadProductImage } from "@/lib/imageCompression";
 import { useToast } from "@/hooks/use-toast";
 import { Loader2 } from "lucide-react";
@@ -43,287 +43,92 @@ export default function Home() {
       setRecognizedName("");
       setSelectedFile(file);
       
-      // HYBRID APPROACH: Tesseract first → Gemini fallback if needed
-      const ocrText = await scanImage(file);
+      // SIMPLIFIED: Use only Gemini Vision (no Tesseract OCR, no cache)
+      console.log('📸 Using Gemini Vision for recognition...');
       
-      // Check if OCR returned meaningful text (at least 5 characters)
-      const hasValidOCR = ocrText && ocrText.trim().length >= 5;
+      const visionResult = await visionScanImage(file);
+      const recognizedProductName = visionResult.visionData?.name || "Не е разпознат";
       
-      let result;
-      let finalOcrText = ocrText;
-      
-      if (!hasValidOCR) {
-        // OCR failed - check if we have a recent scan in cache
-        console.log('📸 Offline OCR insufficient, checking cache...');
-        
-        // Get last scanned product from localStorage
-        const lastScannedStr = localStorage.getItem('lastScannedProduct');
-        if (lastScannedStr) {
-          try {
-            const lastScanned = JSON.parse(lastScannedStr);
-            const timeSinceLastScan = Date.now() - (lastScanned.timestamp || 0);
-            
-            // If last scan was within 60 seconds, reuse it automatically
-            if (timeSinceLastScan < 60000 && lastScanned.id) { // 60 seconds
-              console.log(`🔄 Reusing recent scan: ${lastScanned.name}`);
-              toast({
-                title: "Кеширан продукт (офлайн)",
-                description: `Използвам наскоро сканиран: ${lastScanned.name}`,
-                variant: "default",
-                duration: 3000,
-              });
-              
-              // Fetch product details from database
-              try {
-                const productResponse = await fetch(`/api/products/${lastScanned.id}`);
-                const product = await productResponse.json();
-                
-                const analysisResponse = await fetch(`/api/analysis/${lastScanned.id}`);
-                const analysis = await analysisResponse.json();
-                
-                // Show recognized name
-                setRecognizedName(product.name);
-                setScanState("recognized");
-                await new Promise(resolve => setTimeout(resolve, 1500));
-                
-                // Upload new image for this scan
-                let imageUrl: string | undefined;
-                let matchScore: number | undefined;
-                try {
-                  const uploadResult = await uploadProductImage(
-                    product.id,
-                    file,
-                    product.name
-                  );
-                  imageUrl = uploadResult.imageUrl;
-                  matchScore = uploadResult.matchScore;
-                } catch (error) {
-                  console.error('Image upload failed:', error);
-                }
-                
-                setScanResult({
-                  productName: product.name,
-                  composition: product.composition,
-                  confidence: 90,
-                  productId: product.id,
-                  analysis,
-                  imageUrl,
-                  matchScore,
-                });
-                setScanState("confirm");
-                return;
-              } catch (error) {
-                console.error('Failed to fetch cached product:', error);
-                // Continue to AI scan if fetch fails
-              }
-            }
-          } catch (e) {
-            console.error('Failed to parse cached product:', e);
-          }
-        }
-        
-        // Use Gemini Vision
-        console.log('📸 Using AI Vision for recognition...');
-        toast({
-          title: "Използвам AI визия",
-          description: "Офлайн разпознаването не успя, превключвам към AI...",
-          variant: "default",
-        });
-        
-        try {
-          const visionResult = await visionScanImage(file);
-          const recognizedProductName = visionResult.visionData?.name || "Не е разпознат";
-          finalOcrText = recognizedProductName;
-          setOcrTextForUpload(recognizedProductName);
-          
-          if (visionResult.found && visionResult.product) {
-            // Product found via Vision AI!
-            const extractedName = recognizedProductName;
-            setRecognizedName(extractedName);
-            setScanState("recognized");
-            await new Promise(resolve => setTimeout(resolve, 1500));
-            
-            // Cache product in localStorage for quick reuse
-            try {
-              localStorage.setItem('lastScannedProduct', JSON.stringify({
-                id: visionResult.product.id,
-                name: visionResult.product.name,
-                timestamp: Date.now()
-              }));
-            } catch (e) {
-              console.error('Failed to cache product:', e);
-            }
-            
-            // Use best image from database if available (AI Vision found it)
-            let imageUrl: string | undefined;
-            let matchScore: number | undefined;
-            
-            if (visionResult.bestImage) {
-              // AI Vision found product with existing image - use that for display
-              imageUrl = visionResult.bestImage.imageUrl;
-              matchScore = visionResult.bestImage.matchScore;
-              console.log('📸 Using best image from database:', imageUrl);
-              
-              // But also upload user's photo in background for potential quality upgrade
-              uploadProductImage(
-                visionResult.product.id,
-                file,
-                recognizedProductName
-              ).then(() => {
-                console.log('📤 Background uploaded user photo for potential upgrade');
-              }).catch(error => {
-                console.error('Background upload failed:', error);
-              });
-            } else {
-              // No existing image - upload user's photo
-              try {
-                const uploadResult = await uploadProductImage(
-                  visionResult.product.id,
-                  file,
-                  recognizedProductName
-                );
-                imageUrl = uploadResult.imageUrl;
-                matchScore = uploadResult.matchScore;
-                console.log('📤 Uploaded new product image');
-              } catch (error) {
-                console.error('Image upload failed:', error);
-              }
-            }
-
-            setScanResult({
-              productName: visionResult.product.name,
-              composition: visionResult.product.composition,
-              confidence: 95,
-              productId: visionResult.product.id,
-              analysis: visionResult.analysis,
-              imageUrl,
-              matchScore,
-            });
-            setScanState("confirm");
-            return;
-          } else {
-            // Vision API recognized text but product not in database
-            setScanResult({
-              productName: recognizedProductName,
-              composition: "",
-              confidence: 0,
-              productId: undefined,
-            });
-            setScanState("confirm");
-            return;
-          }
-        } catch (visionError: any) {
-          console.error('Vision AI also failed:', visionError);
-          
-          // Check if it's API overload (503)
-          if (visionError.message?.includes('overloaded') || visionError.message?.includes('503')) {
-            toast({
-              title: "Доста хора има на опашката",
-              description: "Трябва минутка. Моля опитайте отново след малко.",
-              variant: "default",
-            });
-          }
-          
-          // Both OCR and Vision failed - show manual input
-          setScanResult({
-            productName: "Не е разпознат",
-            composition: "",
-            confidence: 0,
-            productId: undefined,
-          });
-          setScanState("confirm");
-          return;
-        }
-      }
-      
-      // OCR returned valid text - proceed with normal flow
-      setOcrTextForUpload(finalOcrText);
-      result = await analyzeProduct(finalOcrText);
-      
-      // Show recognized name from server
-      const extractedName = result.recognizedName || ocrText.split('\n')[0]?.trim() || ocrText.substring(0, 50);
-      setRecognizedName(extractedName);
+      // Show recognized name
+      setRecognizedName(recognizedProductName);
       setScanState("recognized");
-      
-      // Wait a moment to show the recognized name
       await new Promise(resolve => setTimeout(resolve, 1500));
       
-      if (!result.found) {
-        // Product not found - check if this is first scan (name) or second scan (composition)
-        if (scanMode === "name") {
-          // First scan failed - ask if user wants to scan composition
-          setScanResult({
-            productName: extractedName,
-            composition: "",
-            confidence: 0,
-            productId: undefined,
-          });
-          setScanState("confirm");
-          return;
-        } else {
-          // Second scan (composition) also failed - ask for manual input
-          setScanState("manual_input");
-          return;
-        }
-      }
-
-      // Upload image and calculate match score
-      let imageUrl: string | undefined;
-      let matchScore: number | undefined;
-      
-      try {
-        const uploadResult = await uploadProductImage(
-          result.product.id,
-          file,
-          ocrText
-        );
-        imageUrl = uploadResult.imageUrl;
-        matchScore = uploadResult.matchScore;
+      if (visionResult.found && visionResult.product) {
+        // Product found in database
+        let imageUrl: string | undefined;
+        let matchScore: number | undefined;
         
-        // Show match quality feedback
-        if (!uploadResult.highConfidence) {
-          toast({
-            title: "Ниско качество на разпознаване",
-            description: uploadResult.message,
-            variant: "default",
-          });
+        if (visionResult.bestImage) {
+          // Use existing image from database
+          imageUrl = visionResult.bestImage.imageUrl;
+          matchScore = visionResult.bestImage.matchScore;
+        } else {
+          // Upload new image
+          try {
+            const uploadResult = await uploadProductImage(
+              visionResult.product.id,
+              file,
+              recognizedProductName
+            );
+            imageUrl = uploadResult.imageUrl;
+            matchScore = uploadResult.matchScore;
+          } catch (error) {
+            console.error('Image upload failed:', error);
+          }
         }
-      } catch (error) {
-        console.error('Image upload failed:', error);
-        // Continue without image - don't block the user
-      }
 
-      // Set scan result and show confirmation
-      setScanResult({
-        productName: result.product.name,
-        composition: result.product.composition,
-        confidence: 95,
-        productId: result.product.id,
-        analysis: result.analysis,
-        imageUrl,
-        matchScore,
-      });
+        setScanResult({
+          productName: visionResult.product.name,
+          composition: visionResult.product.composition,
+          confidence: 95,
+          productId: visionResult.product.id,
+          analysis: visionResult.analysis,
+          imageUrl,
+          matchScore,
+        });
+        setScanState("confirm");
+        return;
+      } else {
+        // Product not found - show confirmation
+        setScanResult({
+          productName: recognizedProductName,
+          composition: "",
+          confidence: 0,
+          productId: undefined,
+        });
+        setScanState("confirm");
+        return;
+      }
+    } catch (error: any) {
+      console.error('Scan error:', error);
       
-      setScanState("confirm");
-      
-    } catch (error) {
-      console.error("Scan error:", error);
       toast({
-        title: "Грешка",
-        description: "Възникна проблем при сканирането. Моля опитайте отново.",
+        title: "Грешка при сканиране",
+        description: error.message || "Моля, опитайте отново",
         variant: "destructive",
       });
+      
       setScanState("idle");
-      setRecognizedName("");
     } finally {
       // Reset file input
       if (fileInputRef.current) {
-        fileInputRef.current.value = '';
+        fileInputRef.current.value = "";
       }
     }
   };
 
   const handleCameraClick = () => {
+    // Check if offline - Gemini Vision requires internet
+    if (!navigator.onLine) {
+      toast({
+        title: "Няма интернет връзка",
+        description: "За разпознаване с AI е необходим интернет. Може да въведете ръчно.",
+        variant: "destructive",
+      });
+      setScanState("manual_input");
+      return;
+    }
     fileInputRef.current?.click();
   };
 

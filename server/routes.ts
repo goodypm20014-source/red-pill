@@ -458,22 +458,20 @@ Be precise with the brand and product name. If you can't read it clearly, return
     try {
       const worker = await initializeOCR();
 
-      // AGGRESSIVE preprocessing for supplement labels (often dark backgrounds, stylized fonts)
+      // Balanced preprocessing - preserve details for designer fonts
       preprocessedPath = uploadedFilePath + '_preprocessed.jpg';
       
       await sharp(uploadedFilePath)
-        .resize({ width: 3000, withoutEnlargement: true }) // Higher resolution for small text
+        .resize({ width: 2400, withoutEnlargement: true }) // Good balance
         .grayscale() // Convert to grayscale
-        .normalise() // Auto-adjust brightness/contrast
-        .sharpen({ sigma: 1.5 }) // Stronger sharpening for blurry photos
-        .linear(1.5, -(128 * 0.3)) // AGGRESSIVE contrast boost
-        .threshold(128) // Binary threshold - pure black/white for better OCR
+        .normalise() // Auto-adjust contrast
+        .sharpen() // Sharpen edges for clearer text
+        .linear(1.2, -(128 * 0.2)) // Moderate contrast boost
         .toFile(preprocessedPath);
 
-      // Perform OCR with PSM 6 (uniform block of text) - better for product labels
+      // Perform OCR with PSM 3 (fully automatic) for better handling of mixed text
       const { data: { text } } = await worker.recognize(preprocessedPath, {
-        tessedit_pageseg_mode: '6', // Assume uniform block of text (product labels)
-        tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyzАБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЬЮЯабвгдежзийклмнопрстуфхцчшщъьюя0123456789+-&', // Limit to valid characters
+        tessedit_pageseg_mode: '3', // Fully automatic page segmentation
       });
 
       res.json({ text });

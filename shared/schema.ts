@@ -28,6 +28,10 @@ export const analysisResults = pgTable("analysis_results", {
   contraindicationsScore: real("contraindications_score").notNull(),
   synergyScore: real("synergy_score").notNull(),
   formEfficiencyScore: real("form_efficiency_score").notNull(),
+  scientificEvidenceScore: real("scientific_evidence_score").notNull().default(0),
+  manufacturerQualityScore: real("manufacturer_quality_score").notNull().default(0),
+  drugInteractionsScore: real("drug_interactions_score").notNull().default(0),
+  valueForMoneyScore: real("value_for_money_score").notNull().default(0),
   overallRating: real("overall_rating").notNull(),
   alternatives: jsonb("alternatives").$type<string[]>().notNull(),
 });

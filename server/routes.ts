@@ -288,15 +288,18 @@ Be precise with the brand and product name. If you can't read it clearly, return
 
       console.log(`✅ Gemini Vision identified: ${visionData.name}`);
 
-      // Search for product in database
-      const searchResults = await storage.searchProducts(visionData.name);
+      // Search for EXACT match only (no fuzzy search to avoid false positives)
+      const allProducts = await storage.getAllProducts();
+      const exactMatch = allProducts.find(p => 
+        p.name.toLowerCase() === visionData.name.toLowerCase()
+      );
       
-      if (searchResults.length > 0) {
-        const product = searchResults[0];
-        let analysis = await storage.getAnalysisResult(product.id);
+      if (exactMatch) {
+        console.log(`✅ Found exact match in database: ${exactMatch.name}`);
+        let analysis = await storage.getAnalysisResult(exactMatch.id);
         
         if (!analysis) {
-          analysis = await generateProductAnalysis(product);
+          analysis = await generateProductAnalysis(exactMatch);
           if (analysis) {
             await storage.saveAnalysisResult(analysis);
           }
@@ -304,7 +307,7 @@ Be precise with the brand and product name. If you can't read it clearly, return
 
         return res.json({
           found: true,
-          product,
+          product: exactMatch,
           analysis,
           source: 'vision_api',
           visionData,
@@ -333,11 +336,34 @@ Be precise with the brand and product name. If you can't read it clearly, return
         });
       }
 
-      // Not found anywhere
+      // Not found in external APIs - CREATE NEW PRODUCT from Gemini Vision data
+      console.log('📝 Creating new product from Gemini Vision data...');
+      
+      const newProduct = {
+        id: `prod_gemini_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+        name: visionData.name,
+        dosage: visionData.type || 'Unknown',
+        composition: visionData.ingredients || 'Unknown',
+        price: 0,
+        searchTerms: [
+          visionData.name.toLowerCase(),
+          ...visionData.name.toLowerCase().split(/\s+/).filter(w => w.length > 2)
+        ]
+      };
+      
+      const savedProduct = await storage.addProduct(newProduct);
+      const analysis = await generateProductAnalysis(savedProduct);
+      if (analysis) {
+        await storage.saveAnalysisResult(analysis);
+      }
+
       return res.json({
-        found: false,
+        found: true,
+        product: savedProduct,
+        analysis,
+        source: 'vision_api_new',
         visionData,
-        message: 'AI визията идентифицира продукта, но не е намерен в базите данни'
+        message: 'Нов продукт създаден от AI визия'
       });
 
     } catch (error: any) {

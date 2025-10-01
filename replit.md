@@ -27,21 +27,24 @@ PostgreSQL with Drizzle ORM is used for data storage, defining typed schemas for
 4.  **Claude Vision API**: Premium visual product recognition for complex labels.
 External findings and vision-identified products are automatically saved to PostgreSQL, creating a self-enriching database.
 
-### OCR and Recognition Pipeline (Vision-First Architecture)
+### OCR and Recognition Pipeline (Offline-First Architecture)
 
-**PRIMARY METHOD:** Gemini Vision AI (1,500 free calls/day) - Accurate recognition of product names from any label design, font, or language.
+**PRIMARY METHOD:** Tesseract.js OCR with aggressive preprocessing - Works 100% offline, no internet required. Uses grayscale conversion, contrast boosting, binary thresholding, and character whitelisting for supplement labels.
 
-**FALLBACK METHOD:** Tesseract.js OCR - Used only when Gemini Vision fails or for offline scenarios.
+**4-Layer Search Architecture:**
+1. **Tesseract OCR** → extracts product name from image
+2. **Local Database Search** → fuzzy matching with transliteration support  
+3. **External API Search** → Open Food Facts (online fallback)
+4. **Gemini Vision Deep Search** → User-triggered AI vision for complex labels (1,500 free calls/day)
 
 **Recognition Flow:**
 1. User captures product label image
-2. Gemini Vision API analyzes image and extracts product name with high accuracy
-3. System searches local database (PostgreSQL) for matching product
-4. If found: Display product details and analysis
-5. If not found: Offer Deep Search or manual input options
-6. Tesseract OCR fallback activates only if Vision API is unavailable
+2. Tesseract OCR extracts text with optimized preprocessing
+3. 4-layer search finds matching product in database or online
+4. If not found: User can trigger Deep Search (Gemini Vision) or manual input
+5. OCR match scoring determines confidence (70% threshold)
 
-An OCR match scoring system determines confidence, triggering visual confirmation for scores below 70%. Images are compressed, stored in Replit Object Storage, and upgraded based on user contributions. The product matching system uses exact, fuzzy, and transliteration-based matching with reverse verification for accuracy, including strict numeric matching and cross-language support.
+Images are compressed, stored in Replit Object Storage, and upgraded based on user contributions. The product matching system uses exact, fuzzy, and transliteration-based matching with reverse verification for accuracy, including strict numeric matching and cross-language support.
 
 ### Analysis Engine
 

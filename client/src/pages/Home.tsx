@@ -212,8 +212,18 @@ export default function Home() {
             setScanState("confirm");
             return;
           }
-        } catch (visionError) {
+        } catch (visionError: any) {
           console.error('Vision AI also failed:', visionError);
+          
+          // Check if it's API overload (503)
+          if (visionError.message?.includes('overloaded') || visionError.message?.includes('503')) {
+            toast({
+              title: "Доста хора има на опашката",
+              description: "Трябва минутка. Моля опитайте отново след малко.",
+              variant: "default",
+            });
+          }
+          
           // Both OCR and Vision failed - show manual input
           setScanResult({
             productName: "Не е разпознат",
@@ -558,6 +568,13 @@ export default function Home() {
           title: "Deep Search недостъпен",
           description: "AI визията не е конфигурирана. Моля опитайте ръчно търсене.",
           variant: "destructive",
+        });
+      } else if (error.message?.includes('overloaded') || error.message?.includes('503')) {
+        // Google API is overloaded (503 error)
+        toast({
+          title: "Доста хора има на опашката",
+          description: "Трябва минутка. Моля опитайте отново след малко.",
+          variant: "default",
         });
       } else {
         toast({

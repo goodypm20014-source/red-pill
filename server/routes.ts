@@ -15,12 +15,18 @@ const upload = multer({
   dest: 'uploads/',
   limits: { fileSize: 10 * 1024 * 1024 }, // 10MB limit
   fileFilter: (req, file, cb) => {
-    // Accept only image files
-    const allowedMimes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
-    if (allowedMimes.includes(file.mimetype)) {
+    // Accept only image files - check both MIME type and file extension
+    const allowedMimes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'application/octet-stream'];
+    const allowedExtensions = ['.jpg', '.jpeg', '.png', '.webp'];
+    
+    // Extract file extension
+    const fileExtension = file.originalname ? file.originalname.toLowerCase().match(/\.(jpg|jpeg|png|webp)$/i) : null;
+    
+    // Allow if MIME type is correct OR if extension is correct (some browsers send octet-stream for camera captures)
+    if (allowedMimes.includes(file.mimetype) || fileExtension) {
       cb(null, true);
     } else {
-      console.log(`Rejected file upload: ${file.mimetype}`);
+      console.log(`Rejected file upload: ${file.mimetype}, filename: ${file.originalname}`);
       // Reject with error to prevent file write and trigger error handler
       const error = new multer.MulterError('LIMIT_UNEXPECTED_FILE', file.fieldname);
       (error as any).mimetype = file.mimetype; // Attach MIME for logging

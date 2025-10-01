@@ -334,7 +334,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
         if (matchingProducts.length > 0) {
           // Found potential matches - verify each one
           for (const product of matchingProducts) {
-            const { isVerified, matchReason } = verifyProductMatchReverse(candidate, product.name, text);
+            const { isVerified, matchReason } = verifyProductMatchReverse(
+              candidate, 
+              product.name, 
+              text,
+              product.searchTerms || []
+            );
             allCandidateMatches.push({
               product,
               candidate,
@@ -730,7 +735,8 @@ function extractProductCandidates(text: string): string[] {
 function verifyProductMatchReverse(
   ocrCandidate: string, 
   catalogName: string, 
-  fullOcrText: string
+  fullOcrText: string,
+  searchTerms: string[] = []
 ): { isVerified: boolean; matchReason: string } {
   // Tokenize and normalize function (splits number+unit combos, normalizes &)
   function tokenize(text: string): string[] {
@@ -760,9 +766,14 @@ function verifyProductMatchReverse(
                      'tablets', 'таблетки', 'capsules', 'капсули', 'supplement', 'добавка'];
   
   // Get tokens from catalog name (excluding brands)
-  const catalogTokens = tokenize(catalogName).filter(t => !skipTerms.includes(t));
+  const nameTokens = tokenize(catalogName);
+  const nameOnlyTokens = nameTokens.filter(t => !skipTerms.includes(t));
   
-  if (catalogTokens.length === 0) {
+  // Get tokens from search terms for non-numeric matching only
+  const searchTermTokens = searchTerms.flatMap(term => tokenize(term));
+  const allNonNumericTokens = [...new Set([...nameTokens, ...searchTermTokens])].filter(t => !skipTerms.includes(t) && !/^\d+$/.test(t));
+  
+  if (nameOnlyTokens.length === 0) {
     // Brand-only catalog name - reject (too generic)
     return { isVerified: false, matchReason: 'Catalog name contains only brands/common terms (too generic)' };
   }
@@ -771,29 +782,38 @@ function verifyProductMatchReverse(
   const ocrTokens = tokenize(fullOcrText);
   const ocrTokenSet = new Set(ocrTokens);
   
-  // Separate numeric and non-numeric tokens
-  const numericTokens = catalogTokens.filter(t => /^\d+$/.test(t));
-  const nonNumericTokens = catalogTokens.filter(t => !/^\d+$/.test(t));
+  // Separate numeric and non-numeric tokens (numeric ONLY from product name)
+  const numericTokens = nameOnlyTokens.filter(t => /^\d+$/.test(t));
+  const nonNumericTokens = allNonNumericTokens;
   
   // Check matches
   const foundNumeric = numericTokens.filter(t => ocrTokenSet.has(t));
   const foundNonNumeric = nonNumericTokens.filter(t => ocrTokenSet.has(t));
   
+  // Check name-only tokens for precision guard
+  const nameNonNumericTokens = nameOnlyTokens.filter(t => !/^\d+$/.test(t));
+  const foundNameNonNumeric = nameNonNumericTokens.filter(t => ocrTokenSet.has(t));
+  
   // STRICT: ALL numeric tokens must match (for variants like 5000 vs 1000)
   const numericMatch = numericTokens.length === 0 || foundNumeric.length === numericTokens.length;
   
-  // LENIENT: 60%+ of non-numeric tokens must match (tolerates missing descriptors)
-  const nonNumericMatch = nonNumericTokens.length === 0 || 
-                          (foundNonNumeric.length / nonNumericTokens.length) >= 0.6;
+  // PRECISION GUARD: At least 1 non-numeric token from product name must match
+  const nameTokenMatch = nameNonNumericTokens.length === 0 || foundNameNonNumeric.length >= 1;
   
-  const verified = numericMatch && nonNumericMatch;
+  // LENIENT: 40%+ of non-numeric tokens must match (tolerates search term variations)
+  const nonNumericMatch = nonNumericTokens.length === 0 || 
+                          (foundNonNumeric.length / nonNumericTokens.length) >= 0.4;
+  
+  const verified = numericMatch && nameTokenMatch && nonNumericMatch;
   
   let reason: string;
   if (!numericMatch) {
     const missingNumeric = numericTokens.filter(t => !ocrTokenSet.has(t));
     reason = `Numeric mismatch: catalog has [${numericTokens.join(', ')}] but OCR missing [${missingNumeric.join(', ')}]`;
+  } else if (!nameTokenMatch) {
+    reason = `Precision guard failed: No name tokens found in OCR (catalog: [${nameNonNumericTokens.join(', ')}])`;
   } else if (!nonNumericMatch) {
-    reason = `Only ${foundNonNumeric.length}/${nonNumericTokens.length} non-numeric tokens found (${Math.round((foundNonNumeric.length/nonNumericTokens.length)*100)}%), need 60%+`;
+    reason = `Only ${foundNonNumeric.length}/${nonNumericTokens.length} non-numeric tokens found (${Math.round((foundNonNumeric.length/nonNumericTokens.length)*100)}%), need 40%+`;
   } else {
     reason = `All ${numericTokens.length} numeric + ${foundNonNumeric.length}/${nonNumericTokens.length} non-numeric tokens matched`;
   }

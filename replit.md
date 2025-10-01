@@ -93,12 +93,13 @@ The API uses PostgreStorage (PostgreSQL database) with a defined IStorage interf
 - Token-based reverse verification with strict numeric matching
 - Fallback to composition-based identification
 
-**Reverse Verification**: Token-based validation ensures accurate matches:
-- Normalizes "&" to "and" for multi-component products
-- Splits number+unit combos ("500mg" → ["500", "mg"])
-- Strict 100% matching for all numeric tokens (prevents variant confusion)
-- Lenient 60% matching for non-numeric tokens (tolerates OCR errors)
-- Rejects brand-only matches as too generic
+**Reverse Verification**: Enhanced token-based validation with cross-language support ensures accurate matches:
+- **Cross-Language Matching**: Checks both product name AND searchTerms to enable Bulgarian/English recognition (e.g., OCR "Рутин" matches product "bioherba RUTIN" via searchTerms)
+- **Numeric Precision**: Extracts numeric tokens ONLY from product name (not searchTerms) with strict 100% matching requirement (prevents variant confusion like 200mg vs 500mg)
+- **Non-Numeric Flexibility**: Combines tokens from product name + searchTerms for 40% threshold matching (tolerates OCR errors and language variations)
+- **Precision Guard**: Requires at least 1 non-numeric token from product name to match (prevents false positives from generic searchTerms)
+- **Normalization**: Handles "&" → "and" conversion for multi-component products, splits number+unit combos ("500mg" → ["500", "mg"])
+- **Brand Filtering**: Rejects brand-only matches as too generic
 
 **Manual Input Fallback**: When OCR fails to find a product match (common with graphical product designs, stylized fonts, or complex logos), the app automatically displays a manual input modal with humorous "AI needs natural intelligence help" messaging. Users enter manufacturer and product name for manual search using the same fuzzy matching engine. This ensures graceful degradation when OCR limitations are encountered (e.g., Cellucor C4 Sport with graphical logo design).
 

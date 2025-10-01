@@ -31,14 +31,20 @@ export default function ConfirmationModal({
   matchScore,
 }: ConfirmationModalProps) {
   const showImage = imageUrl && matchScore !== undefined && matchScore < 70;
+  const productNotFound = confidence === 0;
   
   return (
     <Dialog open={open} onOpenChange={(isOpen) => !isOpen && onCancel()}>
       <DialogContent className="sm:max-w-md" data-testid="modal-confirmation">
         <DialogHeader>
-          <DialogTitle className="text-center text-2xl">Това ли е?</DialogTitle>
+          <DialogTitle className="text-center text-2xl">
+            {productNotFound ? "Продуктът не е намерен" : "Това ли е?"}
+          </DialogTitle>
           <DialogDescription className="text-center">
-            Моля потвърдете, че това е правилният продукт
+            {productNotFound 
+              ? "Искате ли да снимате състава на продукта за по-точна идентификация?"
+              : "Моля потвърдете, че това е правилният продукт"
+            }
           </DialogDescription>
         </DialogHeader>
         
@@ -65,13 +71,27 @@ export default function ConfirmationModal({
           </div>
         )}
         
-        <div className="py-4">
-          <ProductCard
-            name={productName}
-            composition={composition}
-            confidence={confidence}
-          />
-        </div>
+        {!productNotFound && (
+          <div className="py-4">
+            <ProductCard
+              name={productName}
+              composition={composition}
+              confidence={confidence}
+            />
+          </div>
+        )}
+        
+        {productNotFound && (
+          <div className="py-4 text-center">
+            <p className="text-sm text-muted-foreground mb-2">
+              Разпознато име:
+            </p>
+            <p className="text-lg font-semibold text-foreground" data-testid="text-recognized-name">
+              {productName}
+            </p>
+          </div>
+        )}
+        
         <div className="flex gap-3">
           <Button
             variant="outline"
@@ -79,14 +99,14 @@ export default function ConfirmationModal({
             className="flex-1"
             data-testid="button-cancel"
           >
-            Не
+            {productNotFound ? "Ръчно въвеждане" : "Не"}
           </Button>
           <Button
             onClick={onConfirm}
             className="flex-1"
             data-testid="button-confirm"
           >
-            Да
+            {productNotFound ? "Втора снимка" : "Да"}
           </Button>
         </div>
       </DialogContent>

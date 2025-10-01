@@ -67,9 +67,14 @@ The API uses PostgreStorage (PostgreSQL database) with a defined IStorage interf
 
 **Image Capture**: Browser-native file input with camera capture mode for mobile devices.
 
-**Text Extraction**: Two-stage scanning process:
-1. Name scan: Identifies product name from front label using font size/weight analysis
-2. Composition scan: Extracts ingredient lists, quantities, and daily percentages from back label
+**Text Extraction**: Two-stage scanning process with intelligent fallback workflow:
+1. **Name scan (first)**: Identifies product name from front label using font size/weight analysis
+   - If product found → show confirmation modal
+   - If product NOT found → show modal with "Second scan" / "Manual input" buttons
+2. **Composition scan (second)**: Extracts ingredient lists, quantities, and daily percentages from back label
+   - If product found → show confirmation modal
+   - If product NOT found → show manual input modal (both scans failed)
+   - If product found but user rejects → show manual input modal (both scans failed to yield accepted match)
 
 **Image Quality Scoring & Storage**: Implemented OCR match scoring system (0-100%) that determines when visual confirmation is needed:
 - **Match Score Algorithm**: 60% name similarity + 25% composition match + 15% keyword presence

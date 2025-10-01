@@ -68,9 +68,22 @@ export default function Home() {
       await new Promise(resolve => setTimeout(resolve, 1500));
       
       if (!result.found) {
-        // Product not found in local database - ask user for manual input
-        setScanState("manual_input");
-        return;
+        // Product not found - check if this is first scan (name) or second scan (composition)
+        if (scanMode === "name") {
+          // First scan failed - ask if user wants to scan composition
+          setScanResult({
+            productName: extractedName,
+            composition: "",
+            confidence: 0,
+            productId: undefined,
+          });
+          setScanState("confirm");
+          return;
+        } else {
+          // Second scan (composition) also failed - ask for manual input
+          setScanState("manual_input");
+          return;
+        }
       }
 
       // Upload image and calculate match score
@@ -134,20 +147,50 @@ export default function Home() {
   };
 
   const handleConfirm = () => {
-    setScanState("analysis");
+    // Check if product was not found (confidence === 0)
+    if (scanResult && scanResult.confidence === 0) {
+      // User wants to scan composition for better identification
+      setScanMode("composition");
+      setScanState("idle");
+      setScanResult(null);
+      setRecognizedName("");
+      toast({
+        title: "Сканирайте състава",
+        description: "Снимката на състава помага за по-точна идентификация на продукта.",
+      });
+    } else {
+      // Product found and confirmed - show analysis
+      setScanState("analysis");
+    }
   };
 
   const handleCancel = () => {
-    if (scanMode === "name") {
-      setScanMode("composition");
-      toast({
-        title: "Сканирайте състава",
-        description: "Снимката на състава помага за по-точен онлайн анализ и намиране на информация за продукта.",
-      });
+    // Check if product was not found (confidence === 0)
+    if (scanResult && scanResult.confidence === 0) {
+      // User wants manual input instead of second scan
+      setScanState("manual_input");
+      // Clear scan result and recognized name for cleanliness
+      setScanResult(null);
+      setRecognizedName("");
+    } else if (scanMode === "composition" && scanResult && scanResult.confidence > 0) {
+      // Second scan (composition) found a product but user rejected it
+      // Both scans failed to yield accepted match → go to manual input
+      setScanState("manual_input");
+      setScanResult(null);
+      setRecognizedName("");
+    } else {
+      // Product found but user rejected during name phase - ask for composition scan
+      if (scanMode === "name") {
+        setScanMode("composition");
+        toast({
+          title: "Сканирайте състава",
+          description: "Снимката на състава помага за по-точен онлайн анализ и намиране на информация за продукта.",
+        });
+      }
+      setScanState("idle");
+      setScanResult(null);
+      setRecognizedName("");
     }
-    setScanState("idle");
-    setScanResult(null);
-    setRecognizedName("");
   };
 
   const handleManualSearch = async (manufacturer: string, productName: string) => {
@@ -221,6 +264,8 @@ export default function Home() {
     setScanState("idle");
     setScanResult(null);
     setRecognizedName("");
+    // Reset to name mode to start fresh
+    setScanMode("name");
   };
 
   const handleAnalysisClose = () => {
@@ -292,6 +337,7 @@ export default function Home() {
         <CameraButton
           mode={scanMode}
           loading={scanState === "scanning" || scanState === "processing"}
+          disabled={scanState === "processing" || scanState === "recognized"}
           onClick={handleCameraClick}
           data-testid="button-camera"
         />

@@ -4,10 +4,11 @@ import { Button } from "@/components/ui/button";
 interface CameraButtonProps {
   mode: "name" | "composition";
   loading?: boolean;
+  disabled?: boolean;
   onClick: () => void;
 }
 
-export default function CameraButton({ mode, loading = false, onClick }: CameraButtonProps) {
+export default function CameraButton({ mode, loading = false, disabled = false, onClick }: CameraButtonProps) {
   const isNameMode = mode === "name";
   
   return (
@@ -15,7 +16,7 @@ export default function CameraButton({ mode, loading = false, onClick }: CameraB
       <Button
         size="icon"
         onClick={onClick}
-        disabled={loading}
+        disabled={loading || disabled}
         className={`w-48 h-48 rounded-full shadow-xl hover-elevate active-elevate-2 transition-all ${
           isNameMode 
             ? "bg-primary hover:bg-primary" 

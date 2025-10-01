@@ -13,6 +13,7 @@ interface ConfirmationModalProps {
   open: boolean;
   onConfirm: () => void;
   onCancel: () => void;
+  onDeepSearch?: () => void;
   productName: string;
   composition: string;
   confidence: number;
@@ -24,6 +25,7 @@ export default function ConfirmationModal({
   open,
   onConfirm,
   onCancel,
+  onDeepSearch,
   productName,
   composition,
   confidence,
@@ -92,23 +94,54 @@ export default function ConfirmationModal({
           </div>
         )}
         
-        <div className="flex gap-3">
-          <Button
-            variant="outline"
-            onClick={onCancel}
-            className="flex-1"
-            data-testid={productNotFound ? "button-manual-input" : "button-cancel-scan"}
-          >
-            {productNotFound ? "Ръчно въвеждане" : "Не"}
-          </Button>
-          <Button
-            onClick={onConfirm}
-            className="flex-1"
-            data-testid={productNotFound ? "button-second-scan" : "button-confirm-scan"}
-          >
-            {productNotFound ? "Втора снимка" : "Да"}
-          </Button>
-        </div>
+        {productNotFound ? (
+          <div className="flex flex-col gap-3">
+            {onDeepSearch && (
+              <Button
+                onClick={onDeepSearch}
+                className="w-full"
+                data-testid="button-deep-search"
+              >
+                🔮 AI Визия
+              </Button>
+            )}
+            <div className="flex gap-3">
+              <Button
+                variant="outline"
+                onClick={onCancel}
+                className="flex-1"
+                data-testid="button-manual-input"
+              >
+                Ръчно въвеждане
+              </Button>
+              <Button
+                onClick={onConfirm}
+                className="flex-1"
+                data-testid="button-second-scan"
+              >
+                Втора снимка
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div className="flex gap-3">
+            <Button
+              variant="outline"
+              onClick={onCancel}
+              className="flex-1"
+              data-testid="button-cancel-scan"
+            >
+              Не
+            </Button>
+            <Button
+              onClick={onConfirm}
+              className="flex-1"
+              data-testid="button-confirm-scan"
+            >
+              Да
+            </Button>
+          </div>
+        )}
       </DialogContent>
     </Dialog>
   );

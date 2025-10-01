@@ -129,8 +129,9 @@ export async function searchOpenFoodFacts(query: string): Promise<Product | null
     // Generate all variations for searchTerms storage
     const queryVariations = generateSearchVariations(query);
     
-    // Open Food Facts API endpoint
-    const url = `https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(searchTerm)}&search_simple=1&action=process&json=1&page_size=10`;
+    // Open Food Facts API endpoint with "supplement" filter for better results
+    const supplementQuery = `${searchTerm} supplement`;
+    const url = `https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(supplementQuery)}&search_simple=1&action=process&json=1&page_size=10`;
     
     const response = await fetch(url, {
       headers: {

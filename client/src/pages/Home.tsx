@@ -5,12 +5,13 @@ import OfflineIndicator from "@/components/OfflineIndicator";
 import ConfirmationModal from "@/components/ConfirmationModal";
 import AnalysisModal from "@/components/AnalysisModal";
 import ManualInputModal from "@/components/ManualInputModal";
+import DeepSearchModal from "@/components/DeepSearchModal";
 import { scanImage, analyzeProduct, searchOnline } from "@/lib/ocr";
 import { uploadProductImage } from "@/lib/imageCompression";
 import { useToast } from "@/hooks/use-toast";
 import { Loader2 } from "lucide-react";
 
-type ScanState = "idle" | "scanning" | "processing" | "recognized" | "searching" | "manual_input" | "confirm" | "analysis";
+type ScanState = "idle" | "scanning" | "processing" | "recognized" | "searching" | "manual_input" | "deep_search_prompt" | "deep_searching" | "confirm" | "analysis";
 
 interface ScanResult {
   productName: string;
@@ -228,13 +229,9 @@ export default function Home() {
       const onlineResult = await searchOnline(searchQuery);
       
       if (!onlineResult.found) {
-        toast({
-          title: "Продуктът не е намерен",
-          description: "Не успяхме да намерим този продукт нито в нашата база данни, нито в онлайн източници.",
-          variant: "destructive",
-        });
-        setScanState("idle");
-        setRecognizedName("");
+        // Layer 3: Offer deep search with Claude Vision
+        console.log("🔮 External APIs failed, prompting for deep search...");
+        setScanState("deep_search_prompt");
         return;
       }
       
@@ -271,6 +268,96 @@ export default function Home() {
     setRecognizedName("");
     // Reset to name mode to start fresh
     setScanMode("name");
+  };
+
+  const handleDeepSearchConfirm = async () => {
+    if (!selectedFile) {
+      toast({
+        title: "Липсва снимка",
+        description: "Deep search изисква снимка. Моля снимайте продукта отново.",
+        variant: "default",
+      });
+      setScanState("idle");
+      setScanMode("name");
+      return;
+    }
+
+    try {
+      setScanState("deep_searching");
+
+      // Create FormData to upload image
+      const formData = new FormData();
+      formData.append('image', selectedFile);
+
+      console.log('🔮 Calling Claude Vision API...');
+
+      const response = await fetch('/api/vision-search', {
+        method: 'POST',
+        body: formData,
+      });
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.message || 'Vision search failed');
+      }
+
+      if (!result.found) {
+        toast({
+          title: "Продуктът не е намерен",
+          description: result.message || "AI визията не успя да идентифицира продукта",
+          variant: "destructive",
+        });
+        setScanState("idle");
+        return;
+      }
+
+      // Success! Show result
+      toast({
+        title: "✨ Намерен с AI визия!",
+        description: result.message,
+      });
+
+      setScanResult({
+        productName: result.product.name,
+        composition: result.product.composition,
+        confidence: 90,
+        productId: result.product.id,
+        analysis: result.analysis,
+      });
+
+      setScanState("confirm");
+
+    } catch (error: any) {
+      console.error("Vision search error:", error);
+      
+      // Check if it's API key missing
+      if (error.message?.includes('ANTHROPIC_API_KEY')) {
+        toast({
+          title: "Deep Search недостъпен",
+          description: "AI визията не е конфигурирана. Моля опитайте ръчно търсене.",
+          variant: "destructive",
+        });
+      } else {
+        toast({
+          title: "Грешка",
+          description: "Deep search не успя. Моля опитайте отново.",
+          variant: "destructive",
+        });
+      }
+      
+      setScanState("idle");
+    }
+  };
+
+  const handleDeepSearchCancel = () => {
+    toast({
+      title: "Deep search отказан",
+      description: "Можете да опитате ръчно търсене или нова снимка",
+    });
+    setScanState("idle");
+    setScanResult(null);
+    setRecognizedName("");
   };
 
   const handleAnalysisClose = () => {
@@ -328,6 +415,18 @@ export default function Home() {
           </div>
         )}
         
+        {scanState === "deep_searching" && (
+          <div className="text-center mb-6 animate-in fade-in duration-500" data-testid="status-deep-searching">
+            <Loader2 className="w-12 h-12 animate-spin text-primary mx-auto mb-4" />
+            <div className="text-lg font-medium text-foreground mb-2">
+              🔮 Дълбоко търсене с AI визия...
+            </div>
+            <div className="text-sm text-muted-foreground">
+              Това ще отнеме ~60 секунди
+            </div>
+          </div>
+        )}
+        
         {/* Hidden file input for camera/upload */}
         <input
           ref={fileInputRef}
@@ -366,6 +465,13 @@ export default function Home() {
         open={scanState === "manual_input"}
         onSearch={handleManualSearch}
         onCancel={handleManualCancel}
+      />
+
+      <DeepSearchModal
+        open={scanState === "deep_search_prompt" || scanState === "deep_searching"}
+        onConfirm={handleDeepSearchConfirm}
+        onCancel={handleDeepSearchCancel}
+        isSearching={scanState === "deep_searching"}
       />
 
       {scanResult && (

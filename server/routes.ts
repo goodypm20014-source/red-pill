@@ -16,15 +16,22 @@ const upload = multer({
   dest: 'uploads/',
   limits: { fileSize: 10 * 1024 * 1024 }, // 10MB limit
   fileFilter: (req, file, cb) => {
-    // Accept only image files - check both MIME type and file extension
+    // Accept only image files - check both MIME type AND file extension
     const allowedMimes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'application/octet-stream'];
     const allowedExtensions = ['.jpg', '.jpeg', '.png', '.webp'];
     
     // Extract file extension
     const fileExtension = file.originalname ? file.originalname.toLowerCase().match(/\.(jpg|jpeg|png|webp)$/i) : null;
     
-    // Allow if MIME type is correct OR if extension is correct (some browsers send octet-stream for camera captures)
-    if (allowedMimes.includes(file.mimetype) || fileExtension) {
+    // Security: Accept octet-stream ONLY if extension is valid (AND logic for octet-stream)
+    const isValidMime = allowedMimes.includes(file.mimetype);
+    const isValidExtension = fileExtension !== null;
+    
+    // Accept if: (valid MIME and not octet-stream) OR (octet-stream AND valid extension)
+    const isAccepted = (isValidMime && file.mimetype !== 'application/octet-stream') || 
+                       (file.mimetype === 'application/octet-stream' && isValidExtension);
+    
+    if (isAccepted) {
       cb(null, true);
     } else {
       console.log(`Rejected file upload: ${file.mimetype}, filename: ${file.originalname}`);
@@ -188,6 +195,168 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error('Online search error:', error);
       res.status(500).json({ error: 'Failed to search online' });
+    }
+  });
+
+  // Claude Vision deep search (premium, 60-second processing)
+  app.post('/api/vision-search', upload.single('image'), async (req: any, res) => {
+    // Check for API key
+    if (!process.env.ANTHROPIC_API_KEY) {
+      return res.status(503).json({ 
+        error: 'Vision search unavailable',
+        message: 'ANTHROPIC_API_KEY not configured'
+      });
+    }
+
+    // Check for rejected files (MIME validation failed)
+    if (!req.file) {
+      return res.status(415).json({ error: 'Invalid file type. Only JPEG, PNG, and WebP images are allowed.' });
+    }
+
+    const uploadedFilePath = req.file.path;
+
+    try {
+      // Convert image to base64
+      const imageBuffer = await fs.promises.readFile(uploadedFilePath);
+      const base64Image = imageBuffer.toString('base64');
+      
+      console.log('🔮 Starting Claude Vision deep search...');
+      
+      // Dynamic import of Anthropic (only when needed)
+      const Anthropic = (await import('@anthropic-ai/sdk')).default;
+      const anthropic = new Anthropic({
+        apiKey: process.env.ANTHROPIC_API_KEY,
+      });
+
+      // Call Claude Vision API
+      const response = await anthropic.messages.create({
+        model: "claude-sonnet-4-20250514", // Latest Claude model
+        max_tokens: 1024,
+        messages: [{
+          role: "user",
+          content: [
+            {
+              type: "text",
+              text: `Analyze this supplement product image and extract:
+1. Product brand and name (exact text)
+2. Key active ingredients with dosages
+3. Product type (capsules, tablets, powder, etc.)
+
+Return ONLY a JSON object with this structure:
+{
+  "name": "Brand Product Name",
+  "ingredients": "Ingredient 1 (dosage), Ingredient 2 (dosage)...",
+  "type": "capsules/tablets/powder"
+}
+
+Be precise with the brand and product name. If you can't read it clearly, return null.`
+            },
+            {
+              type: "image",
+              source: {
+                type: "base64",
+                media_type: "image/jpeg",
+                data: base64Image
+              }
+            }
+          ]
+        }]
+      });
+
+      // Parse response
+      const textContent = response.content.find((c: any) => c.type === 'text') as any;
+      if (!textContent) {
+        throw new Error('No text response from Claude');
+      }
+
+      let visionData;
+      try {
+        visionData = JSON.parse(textContent.text);
+      } catch {
+        // If not JSON, try to extract product name from text
+        const nameMatch = textContent.text.match(/name[":]+\s*["']?([^"'\n]+)["']?/i);
+        if (nameMatch) {
+          visionData = { name: nameMatch[1].trim() };
+        } else {
+          throw new Error('Could not parse Claude response');
+        }
+      }
+
+      if (!visionData.name) {
+        console.log('❌ Claude Vision could not identify product');
+        return res.json({
+          found: false,
+          message: 'AI визията не успя да идентифицира продукта'
+        });
+      }
+
+      console.log(`✅ Claude Vision identified: ${visionData.name}`);
+
+      // Search for product in database
+      const searchResults = await storage.searchProducts(visionData.name);
+      
+      if (searchResults.length > 0) {
+        const product = searchResults[0];
+        let analysis = await storage.getAnalysisResult(product.id);
+        
+        if (!analysis) {
+          analysis = await generateProductAnalysis(product);
+          if (analysis) {
+            await storage.saveAnalysisResult(analysis);
+          }
+        }
+
+        return res.json({
+          found: true,
+          product,
+          analysis,
+          source: 'vision_api',
+          visionData,
+          message: 'Продуктът е намерен чрез AI визия'
+        });
+      }
+
+      // Product not in database - try online search with vision-extracted name
+      console.log('🌐 Product not in DB, searching online with vision-extracted name...');
+      const externalProduct = await searchExternalAPIs(visionData.name);
+      
+      if (externalProduct) {
+        const savedProduct = await storage.addProduct(externalProduct);
+        const analysis = await generateProductAnalysis(savedProduct);
+        if (analysis) {
+          await storage.saveAnalysisResult(analysis);
+        }
+
+        return res.json({
+          found: true,
+          product: savedProduct,
+          analysis,
+          source: 'vision_api + external',
+          visionData,
+          message: 'Продуктът е намерен чрез AI визия и онлайн търсене'
+        });
+      }
+
+      // Not found anywhere
+      return res.json({
+        found: false,
+        visionData,
+        message: 'AI визията идентифицира продукта, но не е намерен в базите данни'
+      });
+
+    } catch (error: any) {
+      console.error('Vision search error:', error);
+      res.status(500).json({ 
+        error: 'Vision search failed',
+        message: error.message 
+      });
+    } finally {
+      // Clean up uploaded file
+      try {
+        await fs.promises.unlink(uploadedFilePath);
+      } catch (unlinkError) {
+        console.error('Error deleting temporary file:', unlinkError);
+      }
     }
   });
 

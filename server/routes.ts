@@ -293,17 +293,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const worker = await initializeOCR();
 
-      // Always preprocess for better OCR (scale, contrast, grayscale)
+      // Optimized preprocessing for better OCR
       preprocessedPath = uploadedFilePath + '_preprocessed.jpg';
       
       await sharp(uploadedFilePath)
-        .resize({ width: 2000, withoutEnlargement: true }) // Scale to reasonable size
-        .grayscale() // Convert to grayscale (helps OCR)
-        .normalize() // Auto-adjust contrast
+        .resize({ width: 2400, withoutEnlargement: true }) // Larger size for better text recognition
+        .grayscale() // Convert to grayscale
+        .normalise() // Auto-adjust contrast
+        .sharpen() // Sharpen edges for clearer text
+        .linear(1.2, -(128 * 0.2)) // Increase contrast: slope 1.2, offset to darken
         .toFile(preprocessedPath);
 
-      // Perform OCR on preprocessed image
-      const { data: { text } } = await worker.recognize(preprocessedPath);
+      // Perform OCR with PSM 3 (fully automatic) for better handling of mixed text
+      const { data: { text } } = await worker.recognize(preprocessedPath, {
+        tessedit_pageseg_mode: '3', // Fully automatic page segmentation
+      });
 
       res.json({ text });
     } catch (error) {
@@ -814,10 +818,10 @@ function verifyProductMatchReverse(
   // PRECISION GUARD: At least 1 non-numeric token from product name must match
   const nameTokenMatch = nameNonNumericTokens.length === 0 || foundNameNonNumeric.length >= 1;
   
-  // LENIENT: 40%+ of non-numeric tokens OR at least 2 absolute matches (for noisy OCR)
+  // LENIENT: 20%+ of non-numeric tokens OR at least 2 absolute matches (for very noisy OCR)
   const matchRatio = foundNonNumeric.length / nonNumericTokens.length;
   const nonNumericMatch = nonNumericTokens.length === 0 || 
-                          matchRatio >= 0.4 || 
+                          matchRatio >= 0.2 || 
                           foundNonNumeric.length >= 2;
   
   const verified = numericMatch && nameTokenMatch && nonNumericMatch;
@@ -829,7 +833,7 @@ function verifyProductMatchReverse(
   } else if (!nameTokenMatch) {
     reason = `Precision guard failed: No name tokens found in OCR (catalog: [${nameNonNumericTokens.join(', ')}])`;
   } else if (!nonNumericMatch) {
-    reason = `Only ${foundNonNumeric.length}/${nonNumericTokens.length} non-numeric tokens found (${Math.round((foundNonNumeric.length/nonNumericTokens.length)*100)}%), need 40%+`;
+    reason = `Only ${foundNonNumeric.length}/${nonNumericTokens.length} non-numeric tokens found (${Math.round((foundNonNumeric.length/nonNumericTokens.length)*100)}%), need 20%+`;
   } else {
     reason = `All ${numericTokens.length} numeric + ${foundNonNumeric.length}/${nonNumericTokens.length} non-numeric tokens matched`;
   }

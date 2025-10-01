@@ -1082,6 +1082,14 @@ async function generateProductAnalysis(product: any): Promise<any> {
     synergyReasoning: '',
     formEfficiencyScore: 0,
     formEfficiencyReasoning: '',
+    scientificEvidenceScore: 0,
+    scientificEvidenceReasoning: '',
+    manufacturerQualityScore: 0,
+    manufacturerQualityReasoning: '',
+    drugInteractionsScore: 0,
+    drugInteractionsReasoning: '',
+    valueForMoneyScore: 0,
+    valueForMoneyReasoning: '',
     overallRating: 0,
     alternatives: [] as string[]
   };
@@ -1204,13 +1212,144 @@ async function generateProductAnalysis(product: any): Promise<any> {
     ? formReasonParts.join('. ') + '.'
     : 'Стандартна форма на продукта с добра биодостъпност.';
 
-  // Calculate overall rating (weighted average)
+  // 6. Scientific Evidence Score (0-100)
+  let scienceScore = 50;
+  const scienceReasonParts: string[] = [];
+  
+  // Check for standardized extracts and specific concentrations
+  if (/\d+%/.test(composition)) {
+    scienceScore += 20;
+    scienceReasonParts.push('Използва стандартизирани екстракти с гарантирано съдържание');
+  }
+  
+  // Check for well-researched ingredients
+  const researchedIngredients = ['coq10', 'коензим', 'silymarin', 'силимарин', 'curcumin', 'куркумин', 'resveratrol', 'ресвератрол'];
+  const hasResearched = researchedIngredients.some(ing => composition.includes(ing));
+  if (hasResearched) {
+    scienceScore += 25;
+    scienceReasonParts.push('Съдържа научно изследвани съставки с доказана ефективност');
+  }
+  
+  // Check for scientific terminology
+  if (/extract|екстракт|standardized|стандартизиран/.test(composition)) {
+    scienceScore += 15;
+    scienceReasonParts.push('Посочена е форма и степен на преработка на съставките');
+  }
+  
+  analysis.scientificEvidenceScore = Math.min(100, scienceScore);
+  analysis.scientificEvidenceReasoning = scienceReasonParts.length > 0
+    ? scienceReasonParts.join('. ') + '.'
+    : 'Липсва подробна информация за научна обоснованост на съставките.';
+
+  // 7. Manufacturer Quality Score (0-100)
+  let qualityScore = 60;
+  const qualityReasonParts: string[] = [];
+  
+  const productName = product.name.toLowerCase();
+  
+  // Check for reputable manufacturer indicators
+  if (/pharma|фарма|labs|лабс/i.test(productName)) {
+    qualityScore += 20;
+    qualityReasonParts.push('Произведен от фармацевтична компания с висок стандарт');
+  }
+  
+  // Check for quality indicators in composition
+  if (/gmp|haccp|iso|сертификат/.test(composition)) {
+    qualityScore += 20;
+    qualityReasonParts.push('Има сертификати за качество (GMP, HACCP, ISO)');
+  }
+  
+  // Natural/organic = higher quality control expected
+  if (/organic|органичен|bio|био/.test(composition)) {
+    qualityScore += 10;
+    qualityReasonParts.push('Органичен или БИО продукт с строг контрол');
+  }
+  
+  analysis.manufacturerQualityScore = Math.min(100, qualityScore);
+  analysis.manufacturerQualityReasoning = qualityReasonParts.length > 0
+    ? qualityReasonParts.join('. ') + '.'
+    : 'Няма видими индикатори за специални стандарти на качество. Проверете производителя.';
+
+  // 8. Drug Interactions Score (0-100) - higher means lower risk
+  let interactionScore = 75;
+  const interactionReasonParts: string[] = [];
+  
+  // Natural ingredients = lower interaction risk
+  if (/natural|природен|plant|растителен/.test(composition)) {
+    interactionScore += 15;
+    interactionReasonParts.push('Растителни съставки с нисък риск от взаимодействия');
+  }
+  
+  // Vitamins/minerals = well-studied interactions
+  if (/vitamin|витамин|mineral|минерал/.test(composition)) {
+    interactionScore += 10;
+    interactionReasonParts.push('Витамини и минерали с добре изследвани взаимодействия');
+  }
+  
+  // Potent extracts = potential for interactions
+  if (/extract.*\d+%|екстракт.*\d+%/.test(composition)) {
+    interactionScore -= 10;
+    interactionReasonParts.push('Концентрирани екстракти могат да взаимодействат с лекарства');
+  }
+  
+  analysis.drugInteractionsScore = Math.min(100, Math.max(60, interactionScore)); // Clamp to [60, 100]
+  analysis.drugInteractionsReasoning = interactionReasonParts.length > 0
+    ? interactionReasonParts.join('. ') + '. Консултирайте лекар ако приемате медикаменти.'
+    : 'Умерен риск от взаимодействия. Винаги консултирайте лекар ако приемате медикаменти.';
+
+  // 9. Value for Money Score (0-100)
+  let valueScore = 50;
+  const valueReasonParts: string[] = [];
+  
+  // Price-to-quality ratio
+  const price = product.price || 0;
+  const hasQualityIngredients = premiumIngredients.some(ing => composition.includes(ing));
+  
+  if (price === 0) {
+    valueScore = 60;
+    valueReasonParts.push('Цената не е известна');
+  } else if (price < 20) {
+    if (hasQualityIngredients) {
+      valueScore = 85;
+      valueReasonParts.push('Отлично съотношение цена-качество за премиум съставки');
+    } else {
+      valueScore = 70;
+      valueReasonParts.push('Добра цена за базов продукт');
+    }
+  } else if (price < 40) {
+    if (hasQualityIngredients) {
+      valueScore = 75;
+      valueReasonParts.push('Средна цена, оправдана от качествени съставки');
+    } else {
+      valueScore = 55;
+      valueReasonParts.push('Средна цена за базови съставки');
+    }
+  } else {
+    if (hasQualityIngredients && scienceScore > 70) {
+      valueScore = 70;
+      valueReasonParts.push('Висока цена, но оправдана от премиум качество и научна обоснованост');
+    } else {
+      valueScore = 45;
+      valueReasonParts.push('Висока цена, съмнително съотношение цена-качество');
+    }
+  }
+  
+  analysis.valueForMoneyScore = Math.min(85, Math.max(45, valueScore)); // Clamp to [45, 85]
+  analysis.valueForMoneyReasoning = valueReasonParts.length > 0
+    ? valueReasonParts.join('. ') + '.'
+    : 'Средно съотношение цена-качество.';
+
+  // Calculate overall rating (weighted average of all 9 categories)
   analysis.overallRating = Math.round(
-    (analysis.activeIngredientsScore * 0.3 +
-     analysis.therapeuticDoseScore * 0.25 +
-     analysis.contraindicationsScore * 0.2 +
-     analysis.synergyScore * 0.15 +
-     analysis.formEfficiencyScore * 0.1)
+    (analysis.activeIngredientsScore * 0.20 +      // Active ingredients quality
+     analysis.therapeuticDoseScore * 0.15 +        // Therapeutic dosage
+     analysis.contraindicationsScore * 0.15 +      // Safety profile
+     analysis.synergyScore * 0.10 +                // Ingredient synergy
+     analysis.formEfficiencyScore * 0.05 +         // Form bioavailability
+     analysis.scientificEvidenceScore * 0.15 +     // Scientific backing
+     analysis.manufacturerQualityScore * 0.10 +    // Manufacturing standards
+     analysis.drugInteractionsScore * 0.05 +       // Medication compatibility
+     analysis.valueForMoneyScore * 0.05)           // Price-quality ratio
   );
 
   // Generate alternatives (products with similar ingredients but better scores)

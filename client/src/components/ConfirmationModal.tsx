@@ -61,7 +61,8 @@ export default function ConfirmationModal({
           <div className="py-2" data-testid="image-verification">
             <div className="relative rounded-lg overflow-hidden border border-border">
               <img 
-                src={imageUrl} 
+                key={imageUrl}
+                src={`${imageUrl}?v=${imageUrl.split('/').pop()}`}
                 alt="Снимка на продукта"
                 className="w-full h-auto"
                 data-testid="img-product-verification"

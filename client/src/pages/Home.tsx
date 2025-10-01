@@ -9,6 +9,8 @@ import DeepSearchModal from "@/components/DeepSearchModal";
 import { visionScanImage, searchOnline } from "@/lib/ocr";
 import { uploadProductImage } from "@/lib/imageCompression";
 import { useToast } from "@/hooks/use-toast";
+import { useQuery } from "@tanstack/react-query";
+import { queryClient } from "@/lib/queryClient";
 import { Loader2 } from "lucide-react";
 
 type ScanState = "idle" | "scanning" | "processing" | "recognized" | "searching" | "manual_input" | "deep_search_prompt" | "deep_searching" | "confirm" | "analysis";
@@ -33,6 +35,11 @@ export default function Home() {
   const [ocrTextForUpload, setOcrTextForUpload] = useState<string>("");
   const { toast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Load database stats
+  const { data: stats } = useQuery<{ productsCount: number }>({
+    queryKey: ['/api/stats'],
+  });
 
   const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -255,6 +262,9 @@ export default function Home() {
           description: `${onlineResult.product.name} - добавен в базата данни`,
         });
         
+        // Invalidate stats cache to update product count
+        queryClient.invalidateQueries({ queryKey: ['/api/stats'] });
+        
         // Set scan result and show confirmation
         setScanResult({
           productName: onlineResult.product.name,
@@ -331,6 +341,9 @@ export default function Home() {
         title: "Намерен с AI визия!",
         description: result.message,
       });
+
+      // Invalidate stats cache (vision search may add new products)
+      queryClient.invalidateQueries({ queryKey: ['/api/stats'] });
 
       // Use best image from database if available (AI Vision found it)
       let imageUrl: string | undefined;
@@ -440,6 +453,13 @@ export default function Home() {
           <OfflineIndicator isOffline={isOffline} />
         </div>
       </header>
+
+      {/* Database stats banner */}
+      {stats?.productsCount !== undefined && (
+        <div className="text-center py-2 text-sm text-muted-foreground" data-testid="text-products-count">
+          {stats.productsCount.toLocaleString('bg-BG')} продукта в базата
+        </div>
+      )}
 
       <main className="flex-1 flex flex-col items-center justify-center px-6 gap-4">
         {scanState === "processing" && (

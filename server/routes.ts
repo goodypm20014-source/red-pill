@@ -85,6 +85,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.status(500).json({ error: 'Failed to get version info' });
     }
   });
+
+  // Stats endpoint (product count)
+  app.get('/api/stats', async (req, res) => {
+    try {
+      const count = await storage.getProductsCount();
+      res.json({ productsCount: Number(count) });
+    } catch (error) {
+      res.status(500).json({ error: 'Failed to get stats' });
+    }
+  });
   
   // Get all products
   app.get('/api/products', async (req, res) => {

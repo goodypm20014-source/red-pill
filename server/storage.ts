@@ -8,6 +8,7 @@ import { eq, ilike, or, sql } from "drizzle-orm";
 export interface IStorage {
   // Product methods
   getAllProducts(): Promise<Product[]>;
+  getProductsCount(): Promise<number>;
   searchProducts(query: string): Promise<Product[]>;
   getProductById(id: string): Promise<Product | undefined>;
   addProduct(product: Product): Promise<Product>;
@@ -52,6 +53,10 @@ export class MemStorage implements IStorage {
 
   async getAllProducts(): Promise<Product[]> {
     return Array.from(this.products.values());
+  }
+
+  async getProductsCount(): Promise<number> {
+    return this.products.size;
   }
 
   async searchProducts(query: string): Promise<Product[]> {
@@ -147,6 +152,11 @@ export class MemStorage implements IStorage {
 export class PostgreStorage implements IStorage {
   async getAllProducts(): Promise<Product[]> {
     return await db.select().from(products);
+  }
+
+  async getProductsCount(): Promise<number> {
+    const result = await db.select({ count: sql<number>`count(*)::int` }).from(products);
+    return Number(result[0]?.count) || 0;
   }
 
   async searchProducts(query: string): Promise<Product[]> {

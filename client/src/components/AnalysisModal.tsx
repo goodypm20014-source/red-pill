@@ -82,7 +82,7 @@ export default function AnalysisModal({
           <DialogTitle className="text-xl">{productName}</DialogTitle>
           <div className="flex items-center gap-2 mt-2">
             <span className="text-3xl font-bold text-primary" data-testid="text-overall-rating">
-              {overallRating}
+              {analysis?.overallRating || overallRating || 0}
             </span>
             <span className="text-sm text-muted-foreground">/ 100</span>
           </div>

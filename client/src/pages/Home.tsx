@@ -6,7 +6,7 @@ import ConfirmationModal from "@/components/ConfirmationModal";
 import AnalysisModal from "@/components/AnalysisModal";
 import ManualInputModal from "@/components/ManualInputModal";
 import DeepSearchModal from "@/components/DeepSearchModal";
-import { scanImage, analyzeProduct, searchOnline } from "@/lib/ocr";
+import { scanImage, analyzeProduct, searchOnline, visionScanImage } from "@/lib/ocr";
 import { uploadProductImage } from "@/lib/imageCompression";
 import { useToast } from "@/hooks/use-toast";
 import { Loader2 } from "lucide-react";
@@ -43,37 +43,86 @@ export default function Home() {
       setRecognizedName("");
       setSelectedFile(file);
       
-      // Perform OCR
-      const ocrText = await scanImage(file);
-      setOcrTextForUpload(ocrText);
-      
-      if (!ocrText || ocrText.trim().length === 0) {
-        // OCR failed completely - show modal with manual input option
-        setScanResult({
-          productName: "Не е разпознат",
-          composition: "",
-          confidence: 0,
-          productId: undefined,
-        });
-        setScanState("confirm");
-        return;
-      }
+      // NEW APPROACH: Try Gemini Vision first (Vision-First Architecture)
+      try {
+        console.log('🔮 Calling AI Vision API...');
+        const visionResult = await visionScanImage(file);
+        
+        // Extract recognized name from Vision API
+        const recognizedProductName = visionResult.visionData?.name || "Не е разпознат";
+        setRecognizedName(recognizedProductName);
+        setOcrTextForUpload(recognizedProductName);
+        setScanState("recognized");
+        
+        // Wait a moment to show the recognized name
+        await new Promise(resolve => setTimeout(resolve, 1500));
+        
+        if (visionResult.found && visionResult.product) {
+          // Product found in database! Upload image and show confirmation
+          let imageUrl: string | undefined;
+          let matchScore: number | undefined;
+          
+          try {
+            const uploadResult = await uploadProductImage(
+              visionResult.product.id,
+              file,
+              recognizedProductName
+            );
+            imageUrl = uploadResult.imageUrl;
+            matchScore = uploadResult.matchScore;
+          } catch (error) {
+            console.error('Image upload failed:', error);
+          }
 
-      // Analyze the text and find matching product
-      const result = await analyzeProduct(ocrText);
-      
-      // Show recognized name from server
-      const extractedName = result.recognizedName || ocrText.split('\n')[0]?.trim() || ocrText.substring(0, 50);
-      setRecognizedName(extractedName);
-      setScanState("recognized");
-      
-      // Wait a moment to show the recognized name
-      await new Promise(resolve => setTimeout(resolve, 1500));
-      
-      if (!result.found) {
-        // Product not found - check if this is first scan (name) or second scan (composition)
-        if (scanMode === "name") {
-          // First scan failed - ask if user wants to scan composition
+          setScanResult({
+            productName: visionResult.product.name,
+            composition: visionResult.product.composition,
+            confidence: 95,
+            productId: visionResult.product.id,
+            analysis: visionResult.analysis,
+            imageUrl,
+            matchScore,
+          });
+          
+          setScanState("confirm");
+          return;
+        } else {
+          // Product not found in database - show confirmation with Deep Search option
+          setScanResult({
+            productName: recognizedProductName,
+            composition: "",
+            confidence: 0,
+            productId: undefined,
+          });
+          setScanState("confirm");
+          return;
+        }
+      } catch (visionError) {
+        // Vision AI failed - fallback to Tesseract OCR
+        console.warn('Vision AI failed, falling back to Tesseract:', visionError);
+        
+        const ocrText = await scanImage(file);
+        setOcrTextForUpload(ocrText);
+        
+        if (!ocrText || ocrText.trim().length === 0) {
+          setScanResult({
+            productName: "Не е разпознат",
+            composition: "",
+            confidence: 0,
+            productId: undefined,
+          });
+          setScanState("confirm");
+          return;
+        }
+
+        const result = await analyzeProduct(ocrText);
+        const extractedName = result.recognizedName || ocrText.split('\n')[0]?.trim() || ocrText.substring(0, 50);
+        setRecognizedName(extractedName);
+        setScanState("recognized");
+        
+        await new Promise(resolve => setTimeout(resolve, 1500));
+        
+        if (!result.found) {
           setScanResult({
             productName: extractedName,
             composition: "",
@@ -82,51 +131,43 @@ export default function Home() {
           });
           setScanState("confirm");
           return;
-        } else {
-          // Second scan (composition) also failed - ask for manual input
-          setScanState("manual_input");
-          return;
         }
-      }
 
-      // Upload image and calculate match score
-      let imageUrl: string | undefined;
-      let matchScore: number | undefined;
-      
-      try {
-        const uploadResult = await uploadProductImage(
-          result.product.id,
-          file,
-          ocrText
-        );
-        imageUrl = uploadResult.imageUrl;
-        matchScore = uploadResult.matchScore;
+        let imageUrl: string | undefined;
+        let matchScore: number | undefined;
         
-        // Show match quality feedback
-        if (!uploadResult.highConfidence) {
-          toast({
-            title: "Ниско качество на разпознаване",
-            description: uploadResult.message,
-            variant: "default",
-          });
+        try {
+          const uploadResult = await uploadProductImage(
+            result.product.id,
+            file,
+            ocrText
+          );
+          imageUrl = uploadResult.imageUrl;
+          matchScore = uploadResult.matchScore;
+          
+          if (!uploadResult.highConfidence) {
+            toast({
+              title: "Ниско качество на разпознаване",
+              description: uploadResult.message,
+              variant: "default",
+            });
+          }
+        } catch (error) {
+          console.error('Image upload failed:', error);
         }
-      } catch (error) {
-        console.error('Image upload failed:', error);
-        // Continue without image - don't block the user
-      }
 
-      // Set scan result and show confirmation
-      setScanResult({
-        productName: result.product.name,
-        composition: result.product.composition,
-        confidence: 95,
-        productId: result.product.id,
-        analysis: result.analysis,
-        imageUrl,
-        matchScore,
-      });
-      
-      setScanState("confirm");
+        setScanResult({
+          productName: result.product.name,
+          composition: result.product.composition,
+          confidence: 95,
+          productId: result.product.id,
+          analysis: result.analysis,
+          imageUrl,
+          matchScore,
+        });
+        
+        setScanState("confirm");
+      }
       
     } catch (error) {
       console.error("Scan error:", error);
@@ -138,7 +179,6 @@ export default function Home() {
       setScanState("idle");
       setRecognizedName("");
     } finally {
-      // Reset file input
       if (fileInputRef.current) {
         fileInputRef.current.value = '';
       }

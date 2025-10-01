@@ -1,5 +1,22 @@
 // OCR and product recognition utilities
 
+export async function visionScanImage(imageFile: File) {
+  const formData = new FormData();
+  formData.append('image', imageFile);
+
+  const response = await fetch('/api/vision-search', {
+    method: 'POST',
+    body: formData,
+  });
+
+  if (!response.ok) {
+    throw new Error('Failed to scan image with Vision AI');
+  }
+
+  const data = await response.json();
+  return data;
+}
+
 export async function scanImage(imageFile: File): Promise<string> {
   const formData = new FormData();
   formData.append('image', imageFile);

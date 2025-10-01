@@ -27,9 +27,21 @@ PostgreSQL with Drizzle ORM is used for data storage, defining typed schemas for
 4.  **Claude Vision API**: Premium visual product recognition for complex labels.
 External findings and vision-identified products are automatically saved to PostgreSQL, creating a self-enriching database.
 
-### OCR and Recognition Pipeline
+### OCR and Recognition Pipeline (Vision-First Architecture)
 
-The application uses a two-stage OCR scanning process: first for the product name, then for composition, with intelligent fallbacks to manual input. An OCR match scoring system determines confidence, triggering visual confirmation for scores below 70%. Images are compressed, stored in Replit Object Storage, and upgraded based on user contributions. The product matching system uses exact, fuzzy, and transliteration-based matching with reverse verification for accuracy, including strict numeric matching and cross-language support.
+**PRIMARY METHOD:** Gemini Vision AI (1,500 free calls/day) - Accurate recognition of product names from any label design, font, or language.
+
+**FALLBACK METHOD:** Tesseract.js OCR - Used only when Gemini Vision fails or for offline scenarios.
+
+**Recognition Flow:**
+1. User captures product label image
+2. Gemini Vision API analyzes image and extracts product name with high accuracy
+3. System searches local database (PostgreSQL) for matching product
+4. If found: Display product details and analysis
+5. If not found: Offer Deep Search or manual input options
+6. Tesseract OCR fallback activates only if Vision API is unavailable
+
+An OCR match scoring system determines confidence, triggering visual confirmation for scores below 70%. Images are compressed, stored in Replit Object Storage, and upgraded based on user contributions. The product matching system uses exact, fuzzy, and transliteration-based matching with reverse verification for accuracy, including strict numeric matching and cross-language support.
 
 ### Analysis Engine
 
@@ -67,8 +79,8 @@ A custom CSS architecture with design tokens defines colors, shadows, and intera
 -   **MyMemory Translation API**: Bulgarian→English translation.
 
 ### OCR & Text Processing
--   **Tesseract.js**: Pure JavaScript OCR with Bulgarian and English support for traditional text recognition.
--   **@anthropic-ai/sdk**: Claude Vision API integration for deep search layer, handles designer fonts and complex graphics that defeat traditional OCR.
+-   **@google/generative-ai (Gemini 2.5 Flash)**: PRIMARY vision recognition system. Free tier provides 1,500 calls/day. Accurately identifies product names from any label design, handling designer fonts, complex graphics, and multiple languages that defeat traditional OCR.
+-   **Tesseract.js**: FALLBACK OCR engine with Bulgarian and English support for offline scenarios or when Gemini Vision is unavailable.
 -   **Multer**: File upload handling with enhanced security validation.
 
 ### Build & Development Tools

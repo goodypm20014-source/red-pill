@@ -50,7 +50,29 @@ Images are compressed, stored in Replit Object Storage, and upgraded based on us
 
 ### Analysis Engine
 
-A five-category rating system evaluates products based on active ingredients, dosage, contraindications, synergistic components, and bioavailability. The engine also provides alternative product recommendations based on similar active ingredients.
+**9-Category Rating System** (expanded from 5 to 9 criteria based on "10 questions for choosing supplements" framework):
+
+**Core 5 Categories:**
+1. **Active Ingredients** (20% weight): Quality and efficacy of primary components
+2. **Therapeutic Dose** (15% weight): Dosage sufficiency for therapeutic effect
+3. **Contraindications** (15% weight): Safety profile and risk assessment
+4. **Synergistic Components** (10% weight): Ingredient interactions and complementarity
+5. **Form Efficiency** (5% weight): Bioavailability of delivery form (capsules, liquid, etc.)
+
+**NEW 4 Categories** (added Oct 2025):
+6. **Scientific Evidence** (15% weight): Research backing and standardization (scores: 50-100)
+7. **Manufacturer Quality** (10% weight): Production standards and certifications (scores: 60-100)
+8. **Drug Interactions** (5% weight): Compatibility with medications (scores: 60-100, higher = safer)
+9. **Value for Money** (5% weight): Price-to-quality ratio (scores: 45-85)
+
+**Overall Rating Formula**: Weighted average of all 9 scores (total: 100%)
+
+**Database Schema**: 
+- `analysis_results` table stores 9 scores + 9 reasoning text columns (Bulgarian)
+- All reasoning fields include safety warnings and consultation recommendations
+- Alternatives generated based on similar active ingredients
+
+The engine provides Bulgarian-language analysis with detailed reasoning for each category, helping users make informed decisions about supplement quality and safety.
 
 ### Design System Integration
 

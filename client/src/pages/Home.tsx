@@ -360,6 +360,11 @@ export default function Home() {
     setRecognizedName("");
   };
 
+  const handleDeepSearchFromConfirmation = () => {
+    // Close confirmation modal and open deep search modal
+    setScanState("deep_search_prompt");
+  };
+
   const handleAnalysisClose = () => {
     setScanState("idle");
     setScanMode("name");
@@ -480,6 +485,7 @@ export default function Home() {
             open={scanState === "confirm"}
             onConfirm={handleConfirm}
             onCancel={handleCancel}
+            onDeepSearch={handleDeepSearchFromConfirmation}
             productName={scanResult.productName}
             composition={scanResult.composition}
             confidence={scanResult.confidence}

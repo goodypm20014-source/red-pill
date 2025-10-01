@@ -11,7 +11,11 @@ import { uploadProductImage } from "@/lib/imageCompression";
 import { useToast } from "@/hooks/use-toast";
 import { useQuery } from "@tanstack/react-query";
 import { queryClient } from "@/lib/queryClient";
-import { Loader2 } from "lucide-react";
+import { Loader2, Database } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import type { Product } from "@shared/schema";
 
 type ScanState = "idle" | "scanning" | "processing" | "recognized" | "searching" | "manual_input" | "deep_search_prompt" | "deep_searching" | "confirm" | "analysis";
 
@@ -33,12 +37,19 @@ export default function Home() {
   const [recognizedName, setRecognizedName] = useState<string>("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [ocrTextForUpload, setOcrTextForUpload] = useState<string>("");
+  const [productsSheetOpen, setProductsSheetOpen] = useState(false);
   const { toast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Load database stats
   const { data: stats } = useQuery<{ productsCount: number }>({
     queryKey: ['/api/stats'],
+  });
+
+  // Load all products when sheet is open
+  const { data: allProducts, isLoading: isLoadingProducts } = useQuery<Product[]>({
+    queryKey: ['/api/products'],
+    enabled: productsSheetOpen,
   });
 
   const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -454,10 +465,21 @@ export default function Home() {
         </div>
       </header>
 
-      {/* Database stats banner */}
+      {/* Database stats banner - now a button */}
       {stats?.productsCount !== undefined && (
-        <div className="text-center py-2 text-sm text-muted-foreground" data-testid="text-products-count">
-          {stats.productsCount.toLocaleString('bg-BG')} продукта в базата
+        <div className="flex justify-center py-2">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setProductsSheetOpen(true)}
+            className="text-sm text-muted-foreground hover:text-foreground gap-2"
+            data-testid="button-show-products"
+          >
+            <Database className="w-4 h-4" />
+            <span data-testid="text-products-count">
+              {stats.productsCount.toLocaleString('bg-BG')} продукта в базата
+            </span>
+          </Button>
         </div>
       )}
 
@@ -583,6 +605,53 @@ export default function Home() {
           />
         </>
       )}
+
+      {/* Products list sheet */}
+      <Sheet open={productsSheetOpen} onOpenChange={setProductsSheetOpen}>
+        <SheetContent side="bottom" className="h-[80vh]">
+          <SheetHeader>
+            <SheetTitle data-testid="text-sheet-title">
+              Продукти в базата
+            </SheetTitle>
+            <SheetDescription data-testid="text-sheet-description">
+              {stats?.productsCount !== undefined && (
+                `Общо ${stats.productsCount.toLocaleString('bg-BG')} добавки`
+              )}
+            </SheetDescription>
+          </SheetHeader>
+          
+          <ScrollArea className="h-[calc(80vh-8rem)] mt-6 pb-safe">
+            {isLoadingProducts ? (
+              <div className="flex items-center justify-center py-8" data-testid="status-loading-products">
+                <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+              </div>
+            ) : allProducts && allProducts.length > 0 ? (
+              <ul className="list-none space-y-2 pr-4" role="list" aria-label="Списък с продукти">
+                {allProducts.map((product) => (
+                  <li
+                    key={product.id}
+                    className="p-4 rounded-md border bg-card hover-elevate"
+                    data-testid={`product-item-${product.id}`}
+                  >
+                    <div className="font-medium text-foreground" data-testid={`product-name-${product.id}`}>
+                      {product.name}
+                    </div>
+                    {product.composition && (
+                      <div className="text-sm text-muted-foreground mt-1 line-clamp-2">
+                        {product.composition}
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <div className="text-center py-8 text-muted-foreground" data-testid="text-no-products">
+                Няма продукти в базата
+              </div>
+            )}
+          </ScrollArea>
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }

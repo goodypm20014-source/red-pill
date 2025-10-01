@@ -37,7 +37,8 @@ export default function ConfirmationModal({
   imageUrl,
   matchScore,
 }: ConfirmationModalProps) {
-  const showImage = imageUrl && matchScore !== undefined && matchScore < LOW_MATCH_SCORE_THRESHOLD;
+  // Always show image if available (important for AI Vision results)
+  const showImage = !!imageUrl;
   const productNotFound = confidence === 0;
   const lowConfidence = confidence < LOW_CONFIDENCE_THRESHOLD || (matchScore !== undefined && matchScore < LOW_MATCH_SCORE_THRESHOLD);
   
@@ -65,17 +66,25 @@ export default function ConfirmationModal({
                 className="w-full h-auto"
                 data-testid="img-product-verification"
               />
-              <Badge 
-                variant="secondary" 
-                className="absolute top-2 right-2"
-                data-testid="badge-match-score"
-              >
-                Съвпадение: {matchScore}%
-              </Badge>
+              {matchScore !== undefined && (
+                <Badge 
+                  variant="secondary" 
+                  className="absolute top-2 right-2"
+                  data-testid="badge-match-score"
+                >
+                  Съвпадение: {matchScore}%
+                </Badge>
+              )}
             </div>
-            <p className="text-sm text-muted-foreground text-center mt-2">
-              Ниско качество на разпознаване - моля проверете снимката
-            </p>
+            {matchScore !== undefined && matchScore < LOW_MATCH_SCORE_THRESHOLD ? (
+              <p className="text-sm text-muted-foreground text-center mt-2">
+                Ниско качество на разпознаване - моля проверете снимката
+              </p>
+            ) : (
+              <p className="text-sm text-muted-foreground text-center mt-2">
+                Вашата снимка на продукта
+              </p>
+            )}
           </div>
         )}
         

@@ -543,6 +543,7 @@ export default function Home() {
             productName={scanResult.productName}
             overallRating={scanResult.analysis?.overallRating || 0}
             productId={scanResult.productId}
+            initialAnalysis={scanResult.analysis}
           />
         </>
       )}

@@ -19,6 +19,7 @@ interface AnalysisModalProps {
   productName: string;
   overallRating: number;
   productId?: string;
+  initialAnalysis?: any;
 }
 
 export default function AnalysisModal({
@@ -27,6 +28,7 @@ export default function AnalysisModal({
   productName,
   overallRating,
   productId,
+  initialAnalysis,
 }: AnalysisModalProps) {
   // Fetch product details
   const { data: product, isLoading: productLoading } = useQuery({
@@ -34,10 +36,11 @@ export default function AnalysisModal({
     enabled: !!productId && open,
   });
 
-  // Fetch analysis details
+  // Fetch analysis details (use initialAnalysis if provided)
   const { data: analysis, isLoading: analysisLoading } = useQuery({
     queryKey: ['/api/analysis', productId],
-    enabled: !!productId && open,
+    enabled: !!productId && open && !initialAnalysis,
+    initialData: initialAnalysis,
   });
 
   // Fetch alternatives

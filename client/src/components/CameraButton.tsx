@@ -14,7 +14,7 @@ const LONG_PRESS_DURATION = 2000; // 2 seconds
 
 export default function CameraButton({ mode, loading = false, disabled = false, onClick, onLongPress }: CameraButtonProps) {
   const isNameMode = mode === "name";
-  const [isLongPressing, setIsLongPressing] = useState(false);
+  const [isPressing, setIsPressing] = useState(false); // Tracks if button is being held
   const [longPressProgress, setLongPressProgress] = useState(0);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const progressIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -35,15 +35,24 @@ export default function CameraButton({ mode, loading = false, disabled = false, 
   const handlePressStart = (e: React.PointerEvent) => {
     if (loading || disabled) return;
     
-    // Capture pointer to ensure we get pointerup even if moved off element
-    if (e.currentTarget instanceof Element) {
-      e.currentTarget.setPointerCapture(e.pointerId);
-      pointerIdRef.current = e.pointerId;
-    }
-    
-    setIsLongPressing(true);
+    // Start long-press detection FIRST
+    setIsPressing(true);
     setLongPressProgress(0);
     startTimeRef.current = Date.now();
+    
+    // Prevent text selection AFTER setting state
+    e.preventDefault();
+    
+    // Capture pointer to ensure we get pointerup even if moved off element
+    if (e.currentTarget instanceof Element) {
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+        pointerIdRef.current = e.pointerId;
+      } catch (err) {
+        // Pointer capture might not be available in some contexts (e.g., tests)
+        // Continue without capture - the important part is the preventDefault above
+      }
+    }
     
     // Update progress every 50ms
     progressIntervalRef.current = setInterval(() => {
@@ -54,7 +63,7 @@ export default function CameraButton({ mode, loading = false, disabled = false, 
     
     // Trigger long press after 2 seconds
     timerRef.current = setTimeout(() => {
-      setIsLongPressing(false);
+      setIsPressing(false);
       setLongPressProgress(0);
       clearTimers();
       onLongPress();
@@ -65,18 +74,18 @@ export default function CameraButton({ mode, loading = false, disabled = false, 
     if (loading || disabled) return;
     
     const elapsed = Date.now() - startTimeRef.current;
-    const wasLongPressing = isLongPressing;
+    const wasPressing = isPressing;
     
     clearTimers();
     
     // If released before 2 seconds, treat as regular click
-    if (elapsed < LONG_PRESS_DURATION && wasLongPressing) {
+    if (elapsed < LONG_PRESS_DURATION && wasPressing) {
       onClick();
-      setIsLongPressing(false);
+      setIsPressing(false);
       setLongPressProgress(0);
-    } else if (!wasLongPressing) {
-      // Not in long press state, just reset
-      setIsLongPressing(false);
+    } else if (!wasPressing) {
+      // Not in pressing state, just reset
+      setIsPressing(false);
       setLongPressProgress(0);
     }
     // If long press completed (elapsed >= LONG_PRESS_DURATION), 
@@ -90,12 +99,12 @@ export default function CameraButton({ mode, loading = false, disabled = false, 
 
   // Reset long-press state if loading or disabled changes mid-press
   useEffect(() => {
-    if ((loading || disabled) && isLongPressing) {
+    if ((loading || disabled) && isPressing) {
       clearTimers();
-      setIsLongPressing(false);
+      setIsPressing(false);
       setLongPressProgress(0);
     }
-  }, [loading, disabled, isLongPressing]);
+  }, [loading, disabled, isPressing]);
   
   return (
     <div className="flex flex-col items-center gap-6">
@@ -106,7 +115,7 @@ export default function CameraButton({ mode, loading = false, disabled = false, 
           onPointerUp={handlePressEnd}
           onPointerCancel={handlePressEnd}
           disabled={loading || disabled}
-          className={`w-48 h-48 rounded-full shadow-xl hover-elevate active-elevate-2 transition-all ${
+          className={`w-48 h-48 rounded-full shadow-xl hover-elevate active-elevate-2 transition-all select-none touch-none ${
             isNameMode 
               ? "bg-primary hover:bg-primary" 
               : "bg-chart-3 hover:bg-chart-3"
@@ -115,15 +124,13 @@ export default function CameraButton({ mode, loading = false, disabled = false, 
         >
           {loading ? (
             <Loader2 className="w-12 h-12 text-white animate-spin" data-testid="icon-loading" />
-          ) : isLongPressing ? (
-            <Upload className="w-12 h-12 text-white" data-testid="icon-upload" />
           ) : (
             <Camera className="w-12 h-12 text-white" data-testid="icon-camera" />
           )}
         </Button>
         
         {/* Progress ring for long press */}
-        {isLongPressing && (
+        {isPressing && longPressProgress < 100 && (
           <svg
             className="absolute top-0 left-0 w-48 h-48 -rotate-90"
             viewBox="0 0 192 192"
@@ -153,16 +160,14 @@ export default function CameraButton({ mode, loading = false, disabled = false, 
       </div>
       
       <span 
-        className="text-lg font-semibold text-foreground text-center"
+        className="text-lg font-semibold text-foreground text-center select-none"
         data-testid="text-camera-label"
       >
         {loading 
           ? "Обработва се..." 
-          : isLongPressing
-            ? "Задръж за качване..."
-            : isNameMode 
-              ? "Снимай името" 
-              : "Снимай състава"
+          : isNameMode 
+            ? "Снимай името" 
+            : "Снимай състава"
         }
       </span>
     </div>

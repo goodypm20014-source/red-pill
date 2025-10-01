@@ -43,24 +43,91 @@ export default function Home() {
       setRecognizedName("");
       setSelectedFile(file);
       
-      // OFFLINE-FIRST: Perform OCR with Tesseract (always works offline)
+      // HYBRID APPROACH: Tesseract first → Gemini fallback if needed
       const ocrText = await scanImage(file);
-      setOcrTextForUpload(ocrText);
       
-      if (!ocrText || ocrText.trim().length === 0) {
-        // OCR failed completely - show modal with manual input option
-        setScanResult({
-          productName: "Не е разпознат",
-          composition: "",
-          confidence: 0,
-          productId: undefined,
+      // Check if OCR returned meaningful text (at least 5 characters)
+      const hasValidOCR = ocrText && ocrText.trim().length >= 5;
+      
+      let result;
+      let finalOcrText = ocrText;
+      
+      if (!hasValidOCR) {
+        // OCR failed or returned too little text - automatically use Gemini Vision
+        console.log('📸 Offline OCR insufficient, switching to AI Vision...');
+        toast({
+          title: "Използвам AI визия",
+          description: "Офлайн разпознаването не успя, превключвам към AI...",
+          variant: "default",
         });
-        setScanState("confirm");
-        return;
-      }
+        
+        try {
+          const visionResult = await visionScanImage(file);
+          const recognizedProductName = visionResult.visionData?.name || "Не е разпознат";
+          finalOcrText = recognizedProductName;
+          setOcrTextForUpload(recognizedProductName);
+          
+          if (visionResult.found && visionResult.product) {
+            // Product found via Vision AI!
+            const extractedName = recognizedProductName;
+            setRecognizedName(extractedName);
+            setScanState("recognized");
+            await new Promise(resolve => setTimeout(resolve, 1500));
+            
+            // Upload image
+            let imageUrl: string | undefined;
+            let matchScore: number | undefined;
+            try {
+              const uploadResult = await uploadProductImage(
+                visionResult.product.id,
+                file,
+                recognizedProductName
+              );
+              imageUrl = uploadResult.imageUrl;
+              matchScore = uploadResult.matchScore;
+            } catch (error) {
+              console.error('Image upload failed:', error);
+            }
 
-      // Analyze the text and find matching product
-      const result = await analyzeProduct(ocrText);
+            setScanResult({
+              productName: visionResult.product.name,
+              composition: visionResult.product.composition,
+              confidence: 95,
+              productId: visionResult.product.id,
+              analysis: visionResult.analysis,
+              imageUrl,
+              matchScore,
+            });
+            setScanState("confirm");
+            return;
+          } else {
+            // Vision API recognized text but product not in database
+            setScanResult({
+              productName: recognizedProductName,
+              composition: "",
+              confidence: 0,
+              productId: undefined,
+            });
+            setScanState("confirm");
+            return;
+          }
+        } catch (visionError) {
+          console.error('Vision AI also failed:', visionError);
+          // Both OCR and Vision failed - show manual input
+          setScanResult({
+            productName: "Не е разпознат",
+            composition: "",
+            confidence: 0,
+            productId: undefined,
+          });
+          setScanState("confirm");
+          return;
+        }
+      }
+      
+      // OCR returned valid text - proceed with normal flow
+      setOcrTextForUpload(finalOcrText);
+      result = await analyzeProduct(finalOcrText);
       
       // Show recognized name from server
       const extractedName = result.recognizedName || ocrText.split('\n')[0]?.trim() || ocrText.substring(0, 50);

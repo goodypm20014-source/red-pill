@@ -27,22 +27,23 @@ PostgreSQL with Drizzle ORM is used for data storage, defining typed schemas for
 4.  **Claude Vision API**: Premium visual product recognition for complex labels.
 External findings and vision-identified products are automatically saved to PostgreSQL, creating a self-enriching database.
 
-### OCR and Recognition Pipeline (Offline-First Architecture)
+### OCR and Recognition Pipeline (Hybrid: Offline-First with AI Fallback)
 
-**PRIMARY METHOD:** Tesseract.js OCR with aggressive preprocessing - Works 100% offline, no internet required. Uses grayscale conversion, contrast boosting, binary thresholding, and character whitelisting for supplement labels.
-
-**4-Layer Search Architecture:**
-1. **Tesseract OCR** → extracts product name from image
-2. **Local Database Search** → fuzzy matching with transliteration support  
-3. **External API Search** → Open Food Facts (online fallback)
-4. **Gemini Vision Deep Search** → User-triggered AI vision for complex labels (1,500 free calls/day)
+**HYBRID APPROACH:** Intelligent automatic fallback system for optimal accuracy.
 
 **Recognition Flow:**
-1. User captures product label image
-2. Tesseract OCR extracts text with optimized preprocessing
-3. 4-layer search finds matching product in database or online
-4. If not found: User can trigger Deep Search (Gemini Vision) or manual input
-5. OCR match scoring determines confidence (70% threshold)
+1. **Tesseract OCR (Offline)** → Attempts text extraction first (works 100% offline)
+2. **Auto-Detection** → If OCR returns < 5 characters or empty → automatic fallback
+3. **Gemini Vision AI (Smart Fallback)** → Activates automatically for complex labels (1,500 free calls/day)
+4. **4-Layer Search** → Searches local DB, external APIs, transliteration matching
+5. **Manual Input** → If both methods fail, user can enter manually or trigger Deep Search
+
+**Why Hybrid?**
+- ✅ **Designer fonts**: Gemini handles stylized text that defeats traditional OCR
+- ✅ **Offline-capable**: Tesseract works without internet for simple labels
+- ✅ **Smart**: Automatically chooses best method based on OCR confidence
+- ✅ **Free tier**: Gemini provides 1,500 vision calls/day (sufficient for ~50 users/day)
+- ✅ **No waiting**: User sees immediate feedback about which method is used
 
 Images are compressed, stored in Replit Object Storage, and upgraded based on user contributions. The product matching system uses exact, fuzzy, and transliteration-based matching with reverse verification for accuracy, including strict numeric matching and cross-language support.
 

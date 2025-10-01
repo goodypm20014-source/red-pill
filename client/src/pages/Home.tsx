@@ -229,7 +229,7 @@ export default function Home() {
       const onlineResult = await searchOnline(searchQuery);
       
       if (!onlineResult.found) {
-        // Layer 3: Offer deep search with Claude Vision
+        // Layer 3: Offer deep search with AI Vision
         console.log("🔮 External APIs failed, prompting for deep search...");
         setScanState("deep_search_prompt");
         return;
@@ -237,7 +237,7 @@ export default function Home() {
       
       // Found online! Show toast
       toast({
-        title: "✅ Намерен онлайн!",
+        title: "Намерен онлайн!",
           description: `${onlineResult.product.name} - добавен в базата данни`,
         });
         
@@ -289,7 +289,7 @@ export default function Home() {
       const formData = new FormData();
       formData.append('image', selectedFile);
 
-      console.log('🔮 Calling Claude Vision API...');
+      console.log('🔮 Calling AI Vision API...');
 
       const response = await fetch('/api/vision-search', {
         method: 'POST',
@@ -314,7 +314,7 @@ export default function Home() {
 
       // Success! Show result
       toast({
-        title: "✨ Намерен с AI визия!",
+        title: "Намерен с AI визия!",
         description: result.message,
       });
 
@@ -332,7 +332,7 @@ export default function Home() {
       console.error("Vision search error:", error);
       
       // Check if it's API key missing
-      if (error.message?.includes('ANTHROPIC_API_KEY')) {
+      if (error.message?.includes('API_KEY')) {
         toast({
           title: "Deep Search недостъпен",
           description: "AI визията не е конфигурирана. Моля опитайте ръчно търсене.",
@@ -424,10 +424,10 @@ export default function Home() {
           <div className="text-center mb-6 animate-in fade-in duration-500" data-testid="status-deep-searching">
             <Loader2 className="w-12 h-12 animate-spin text-primary mx-auto mb-4" />
             <div className="text-lg font-medium text-foreground mb-2">
-              🔮 Дълбоко търсене с AI визия...
+              Дълбоко търсене с AI визия...
             </div>
             <div className="text-sm text-muted-foreground">
-              Това ще отнеме ~60 секунди
+              Това ще отнеме ~10 секунди
             </div>
           </div>
         )}

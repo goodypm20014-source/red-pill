@@ -7,7 +7,12 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Sparkles } from "lucide-react";
 import ProductCard from "./ProductCard";
+
+// Thresholds for low confidence detection
+const LOW_CONFIDENCE_THRESHOLD = 80;
+const LOW_MATCH_SCORE_THRESHOLD = 70;
 
 interface ConfirmationModalProps {
   open: boolean;
@@ -32,8 +37,9 @@ export default function ConfirmationModal({
   imageUrl,
   matchScore,
 }: ConfirmationModalProps) {
-  const showImage = imageUrl && matchScore !== undefined && matchScore < 70;
+  const showImage = imageUrl && matchScore !== undefined && matchScore < LOW_MATCH_SCORE_THRESHOLD;
   const productNotFound = confidence === 0;
+  const lowConfidence = confidence < LOW_CONFIDENCE_THRESHOLD || (matchScore !== undefined && matchScore < LOW_MATCH_SCORE_THRESHOLD);
   
   return (
     <Dialog open={open} onOpenChange={(isOpen) => !isOpen && onCancel()}>
@@ -94,17 +100,19 @@ export default function ConfirmationModal({
           </div>
         )}
         
-        {productNotFound ? (
-          <div className="flex flex-col gap-3">
-            {onDeepSearch && (
-              <Button
-                onClick={onDeepSearch}
-                className="w-full"
-                data-testid="button-deep-search"
-              >
-                🔮 AI Визия
-              </Button>
-            )}
+        <div className="flex flex-col gap-3">
+          {onDeepSearch && (productNotFound || lowConfidence) && (
+            <Button
+              onClick={onDeepSearch}
+              className="w-full gap-2"
+              data-testid="button-deep-search"
+            >
+              <Sparkles className="w-4 h-4" />
+              AI Визия
+            </Button>
+          )}
+          
+          {productNotFound ? (
             <div className="flex gap-3">
               <Button
                 variant="outline"
@@ -122,26 +130,26 @@ export default function ConfirmationModal({
                 Втора снимка
               </Button>
             </div>
-          </div>
-        ) : (
-          <div className="flex gap-3">
-            <Button
-              variant="outline"
-              onClick={onCancel}
-              className="flex-1"
-              data-testid="button-cancel-scan"
-            >
-              Не
-            </Button>
-            <Button
-              onClick={onConfirm}
-              className="flex-1"
-              data-testid="button-confirm-scan"
-            >
-              Да
-            </Button>
-          </div>
-        )}
+          ) : (
+            <div className="flex gap-3">
+              <Button
+                variant="outline"
+                onClick={onCancel}
+                className="flex-1"
+                data-testid="button-cancel-scan"
+              >
+                Не
+              </Button>
+              <Button
+                onClick={onConfirm}
+                className="flex-1"
+                data-testid="button-confirm-scan"
+              >
+                Да
+              </Button>
+            </div>
+          )}
+        </div>
       </DialogContent>
     </Dialog>
   );

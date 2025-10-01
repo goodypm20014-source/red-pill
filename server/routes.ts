@@ -224,22 +224,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       // Dynamic import of Google Gemini (only when needed)
       // Reference: blueprint:javascript_gemini - using gemini-2.5-flash model
-      const { GoogleGenAI } = await import('@google/genai');
-      const ai = new GoogleGenAI({
-        apiKey: process.env.GEMINI_API_KEY || '',
-      });
+      const { GoogleGenerativeAI } = await import('@google/generative-ai');
+      const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || '');
+      const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash" });
 
-      // Call Gemini Vision API
-      const response = await ai.models.generateContent({
-        model: "gemini-2.5-flash", // Latest Gemini Flash model - FREE tier
-        contents: [
-          {
-            inlineData: {
-              data: base64Image,
-              mimeType: "image/jpeg",
-            },
-          },
-          `Analyze this supplement product image and extract:
+      // Prepare prompt
+      const prompt = `Analyze this supplement product image and extract:
 1. Product brand and name (exact text)
 2. Key active ingredients with dosages
 3. Product type (capsules, tablets, powder, etc.)
@@ -251,12 +241,22 @@ Return ONLY a JSON object with this structure:
   "type": "capsules/tablets/powder"
 }
 
-Be precise with the brand and product name. If you can't read it clearly, return null.`
-        ]
-      });
+Be precise with the brand and product name. If you can't read it clearly, return null.`;
+
+      // Call Gemini Vision API with proper format
+      const result = await model.generateContent([
+        {
+          inlineData: {
+            data: base64Image,
+            mimeType: req.file.mimetype, // Use actual uploaded file MIME type
+          },
+        },
+        { text: prompt }
+      ]);
 
       // Parse response
-      const responseText = response.text;
+      const response = result.response;
+      const responseText = response.text();
       if (!responseText) {
         throw new Error('No text response from Gemini');
       }

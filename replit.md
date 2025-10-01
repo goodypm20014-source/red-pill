@@ -78,6 +78,34 @@ The engine provides Bulgarian-language analysis with detailed reasoning for each
 
 A custom CSS architecture with design tokens defines colors, shadows, and interactive states. The design is mobile-first, ensuring responsiveness and a full-screen web app experience. Accessibility is prioritized through Radix UI primitives, semantic HTML, and WCAG guidelines.
 
+### Cache Management & Version Control (Added Oct 2025)
+
+**Problem Solved:** Users getting stuck on stale frontend versions after backend updates, requiring manual cache clearing.
+
+**Implementation:**
+1. **HTTP Cache Headers** (server/index.ts):
+   - `no-store` for index.html, API endpoints, and SPA deep links (never cached)
+   - `immutable, max-age=31536000` for hashed assets /assets/*.js (1 year cache)
+   - Applied globally before route registration to ensure all endpoints are covered
+
+2. **Version Check Endpoint** (/api/version):
+   - Returns current version from package.json
+   - Explicitly set to `no-store` to prevent intermediary caching
+   - Includes buildTime for diagnostics
+
+3. **UpdateBanner Component** (client/src/components/UpdateBanner.tsx):
+   - Automatically polls /api/version every 15 minutes
+   - Checks on app startup and tab visibility change
+   - Shows blue banner when new version detected: "Налична е нова версия на приложението"
+   - One-click reload updates localStorage and refreshes app
+   - Prevents infinite loop by updating stored version after successful check
+
+**User Experience:**
+- Zero manual intervention required
+- Automatic notification when updates are available
+- Seamless reload to latest version
+- No "stuck on old version" issues after deployment
+
 ## External Dependencies
 
 ### Core Framework Dependencies

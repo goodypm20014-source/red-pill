@@ -3,6 +3,7 @@ import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import multer from 'multer';
 import { createWorker, type Worker } from 'tesseract.js';
+import sharp from 'sharp';
 import path from 'path';
 import fs from 'fs';
 import { searchExternalAPIs } from './external-api';
@@ -287,21 +288,34 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
 
     const uploadedFilePath = req.file.path;
+    let preprocessedPath: string | null = null;
 
     try {
       const worker = await initializeOCR();
 
-      // Perform OCR
-      const { data: { text } } = await worker.recognize(uploadedFilePath);
+      // Always preprocess for better OCR (scale, contrast, grayscale)
+      preprocessedPath = uploadedFilePath + '_preprocessed.jpg';
+      
+      await sharp(uploadedFilePath)
+        .resize({ width: 2000, withoutEnlargement: true }) // Scale to reasonable size
+        .grayscale() // Convert to grayscale (helps OCR)
+        .normalize() // Auto-adjust contrast
+        .toFile(preprocessedPath);
+
+      // Perform OCR on preprocessed image
+      const { data: { text } } = await worker.recognize(preprocessedPath);
 
       res.json({ text });
     } catch (error) {
       console.error('OCR error:', error);
       res.status(500).json({ error: 'Failed to process image' });
     } finally {
-      // Always cleanup temporary uploaded file
+      // Always cleanup temporary files
       if (fs.existsSync(uploadedFilePath)) {
         fs.unlinkSync(uploadedFilePath);
+      }
+      if (preprocessedPath && fs.existsSync(preprocessedPath)) {
+        fs.unlinkSync(preprocessedPath);
       }
     }
   });
@@ -800,9 +814,11 @@ function verifyProductMatchReverse(
   // PRECISION GUARD: At least 1 non-numeric token from product name must match
   const nameTokenMatch = nameNonNumericTokens.length === 0 || foundNameNonNumeric.length >= 1;
   
-  // LENIENT: 40%+ of non-numeric tokens must match (tolerates search term variations)
+  // LENIENT: 40%+ of non-numeric tokens OR at least 2 absolute matches (for noisy OCR)
+  const matchRatio = foundNonNumeric.length / nonNumericTokens.length;
   const nonNumericMatch = nonNumericTokens.length === 0 || 
-                          (foundNonNumeric.length / nonNumericTokens.length) >= 0.4;
+                          matchRatio >= 0.4 || 
+                          foundNonNumeric.length >= 2;
   
   const verified = numericMatch && nameTokenMatch && nonNumericMatch;
   

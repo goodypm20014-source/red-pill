@@ -11,7 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import RatingCriterion from "./RatingCriterion";
 import AlternativeCard from "./AlternativeCard";
 import IngredientChip from "./IngredientChip";
-import { Pill, Droplets, AlertTriangle, Users, Sparkles } from "lucide-react";
+import { Pill, Droplets, AlertTriangle, Users, Sparkles, FlaskConical, Building2, ShieldCheck, Coins } from "lucide-react";
 
 interface AnalysisModalProps {
   open: boolean;
@@ -118,7 +118,7 @@ export default function AnalysisModal({
               <h3 className="font-semibold text-foreground mb-3">AI Оценка</h3>
               {analysisLoading ? (
                 <div className="space-y-3">
-                  {[1, 2, 3, 4, 5].map(i => (
+                  {[1, 2, 3, 4, 5, 6, 7, 8, 9].map(i => (
                     <Skeleton key={i} className="h-12 w-full" />
                   ))}
                 </div>
@@ -153,6 +153,30 @@ export default function AnalysisModal({
                     label="Ефикасност на формата"
                     score={analysis.formEfficiencyScore}
                     reasoning={analysis.formEfficiencyReasoning}
+                  />
+                  <RatingCriterion 
+                    icon={FlaskConical}
+                    label="Научна обоснованост"
+                    score={analysis.scientificEvidenceScore}
+                    reasoning={analysis.scientificEvidenceReasoning}
+                  />
+                  <RatingCriterion 
+                    icon={Building2}
+                    label="Качество на производителя"
+                    score={analysis.manufacturerQualityScore}
+                    reasoning={analysis.manufacturerQualityReasoning}
+                  />
+                  <RatingCriterion 
+                    icon={ShieldCheck}
+                    label="Взаимодействие с лекарства"
+                    score={analysis.drugInteractionsScore}
+                    reasoning={analysis.drugInteractionsReasoning}
+                  />
+                  <RatingCriterion 
+                    icon={Coins}
+                    label="Съотношение цена-качество"
+                    score={analysis.valueForMoneyScore}
+                    reasoning={analysis.valueForMoneyReasoning}
                   />
                 </div>
               ) : null}

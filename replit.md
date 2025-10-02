@@ -56,6 +56,15 @@ External findings and vision-identified products are automatically saved to Post
   - **Examples**: "BioTech HYPER MASS" finds "BioTech HYPER MASS 5000" (77% similarity)
   - **Storage Interface**: findSimilarProducts() method in both MemStorage and PostgreStorage
   - **Performance**: O(n×m) complexity acceptable for current product count (~53 products)
+  - **Composition-Aware Detection** (Enhanced Oct 2025):
+    - **Problem Solved**: Products with similar names but different compositions incorrectly flagged as duplicates (e.g., "Vitamin C 500mg" vs "Vitamin C 1000mg")
+    - **Hybrid Similarity**: Name similarity (60%) + Composition similarity (40%) for accurate duplicate detection
+    - **Composition Comparison**: Token-based Jaccard similarity on extracted ingredients (mg/mcg/IU values normalized)
+    - **Smart Thresholds**: 
+      - Composition similarity < 0.3 → Different products (no duplicate warning)
+      - Composition similarity ≥ 0.5 → Similar products (duplicate warning shown)
+    - **Legacy Data Fallback**: Products with missing/empty composition (explicit undefined/null/empty check) use name-only comparison for backward compatibility
+    - **Test Results**: "Vitamin C 500mg" vs "Vitamin C 1000mg" correctly identified as different products despite 80% name similarity
 
 ### OCR and Recognition Pipeline (SIMPLIFIED: Gemini Vision Only)
 

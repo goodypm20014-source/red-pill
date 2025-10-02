@@ -121,11 +121,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Find similar products (potential duplicates)
+  // Supports two modes:
+  // 1. By product ID: ?productId=XXX → retrieves product + composition from DB
+  // 2. By name/composition: ?name=XXX&composition=YYY → direct search
   app.get('/api/products/duplicates', async (req, res) => {
     try {
       console.log('🔍 Duplicates endpoint called with query:', req.query);
-      const name = req.query.name as string;
-      const composition = req.query.composition as string | undefined;
       
       // Sanitize threshold parameter - fallback to default if invalid
       let threshold = 0.75; // default
@@ -138,9 +139,30 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       }
       
-      if (!name) {
-        console.log('❌ No name parameter provided');
-        return res.status(400).json({ error: 'Product name parameter required' });
+      let name: string;
+      let composition: string | undefined;
+      
+      // Mode 1: productId provided → retrieve from DB
+      if (req.query.productId) {
+        const productId = req.query.productId as string;
+        const product = await storage.getProductById(productId);
+        
+        if (!product) {
+          return res.status(404).json({ error: 'Product not found' });
+        }
+        
+        name = product.name;
+        composition = product.composition;
+        console.log(`🔍 Retrieved product "${name}" with composition from DB (productId: ${productId})`);
+      } 
+      // Mode 2: name provided directly
+      else if (req.query.name) {
+        name = req.query.name as string;
+        composition = req.query.composition as string | undefined;
+      } 
+      else {
+        console.log('❌ No productId or name parameter provided');
+        return res.status(400).json({ error: 'Either productId or name parameter required' });
       }
       
       const searchMode = composition ? 'name + composition' : 'name only';

@@ -100,25 +100,43 @@ export function calculateCombinedSimilarity(name1: string, name2: string): numbe
 }
 
 /**
+ * Normalize numeric amounts with units to standardized format
+ * Converts mg→g, mcg→mg, IU→standardized for accurate comparison
+ */
+function normalizeAmounts(text: string): string {
+  return text
+    // Convert g to mg: "0.5 g" → "500 mg", "1g" → "1000 mg" (with space!)
+    .replace(/(\d+(?:\.\d+)?)\s*g\b/gi, (_, num) => `${parseFloat(num) * 1000} mg`)
+    // Convert mcg to mg: "500 mcg" → "0.5 mg" (with space!)
+    .replace(/(\d+(?:\.\d+)?)\s*mcg\b/gi, (_, num) => `${parseFloat(num) / 1000} mg`)
+    // Convert μg to mg (alternative notation for mcg)
+    .replace(/(\d+(?:\.\d+)?)\s*μg\b/gi, (_, num) => `${parseFloat(num) / 1000} mg`)
+    // Normalize mg spacing: "500mg" → "500 mg" (standardize spacing)
+    .replace(/(\d+(?:\.\d+)?)\s*mg\b/gi, (_, num) => `${num} mg`)
+    // Normalize IU spacing: "1000iu" → "1000 iu" (standardize spacing)
+    .replace(/(\d+(?:\.\d+)?)\s*iu\b/gi, (_, num) => `${num} iu`);
+}
+
+/**
  * Calculate composition similarity for duplicate detection
- * Focuses on ingredient types and amounts, ignoring exact formatting
+ * Focuses on ingredient types and amounts with proper unit normalization
  */
 export function calculateCompositionSimilarity(composition1: string, composition2: string): number {
   if (!composition1 || !composition2) return 0;
   
-  // Normalize compositions to lowercase for comparison
-  const normalized1 = normalizeText(composition1);
-  const normalized2 = normalizeText(composition2);
+  // CRITICAL: normalizeAmounts() FIRST (preserves decimals like "0.5"), then normalizeText() (removes punctuation)
+  const normalized1 = normalizeText(normalizeAmounts(composition1.toLowerCase()));
+  const normalized2 = normalizeText(normalizeAmounts(composition2.toLowerCase()));
   
   if (normalized1 === normalized2) return 1.0;
   
-  // Extract key ingredients (words longer than 3 chars, filter common terms)
-  const commonTerms = new Set(['протеини', 'протеин', 'въглехидрати', 'витамин', 'минерал', 'екстракт', 'комплекс', 'mg', 'g']);
+  // Extract key ingredients with amounts (words longer than 2 chars, filter common terms)
+  const commonTerms = new Set(['протеини', 'протеин', 'въглехидрати', 'витамин', 'минерал', 'екстракт', 'комплекс']);
   const extractIngredients = (text: string) => {
     return text
       .split(/[,:;\(\)]/)
       .flatMap(part => part.split(/\s+/))
-      .filter(word => word.length > 3 && !commonTerms.has(word));
+      .filter(word => word.length > 2 && !commonTerms.has(word));
   };
   
   const ingredients1 = new Set(extractIngredients(normalized1));
@@ -129,7 +147,7 @@ export function calculateCompositionSimilarity(composition1: string, composition
     return calculateSimilarity(normalized1, normalized2);
   }
   
-  // Jaccard similarity for ingredients
+  // Jaccard similarity for ingredients with normalized amounts
   const intersection = new Set(Array.from(ingredients1).filter(i => ingredients2.has(i)));
   const union = new Set([...Array.from(ingredients1), ...Array.from(ingredients2)]);
   
@@ -158,8 +176,9 @@ export function isDuplicateProduct(
     return { isDuplicate: false, nameSimilarity, compositionSimilarity: 0 };
   }
   
-  // If either composition is missing/empty → Fallback to name-only comparison (for legacy data)
-  if (!composition1 || !composition2 || composition1.trim().length < 5 || composition2.trim().length < 5) {
+  // If either composition is explicitly missing/empty → Fallback to name-only comparison (for legacy data)
+  // Use explicit undefined/null/empty check, not length-based (to support short but valid compositions like "BCAA")
+  if (!composition1?.trim() || !composition2?.trim()) {
     const isDuplicate = nameSimilarity >= nameThreshold;
     return { isDuplicate, nameSimilarity, compositionSimilarity: 0 };
   }

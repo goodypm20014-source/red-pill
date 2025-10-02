@@ -637,9 +637,8 @@ export default function Home() {
         <div className="flex justify-center py-2">
           <Button
             variant="ghost"
-            size="sm"
             onClick={() => setProductsSheetOpen(true)}
-            className="text-sm text-muted-foreground hover:text-foreground gap-2"
+            className="text-sm text-muted-foreground hover:text-foreground gap-2 min-h-11"
             data-testid="button-show-products"
           >
             <Database className="w-4 h-4" />
@@ -706,7 +705,7 @@ export default function Home() {
             <Input
               type="text"
               placeholder="Търси продукт по име (напр. Vitamin C, Магнезий)..."
-              className="pr-10"
+              className="pr-10 min-h-11"
               disabled={scanState.type !== "idle"}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && e.currentTarget.value.trim()) {

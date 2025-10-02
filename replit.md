@@ -31,6 +31,12 @@
    - Verified: duplicate prevention, modal sequencing, stale data prevention, error toast display
    - API validation returns structured { error, details, received } for debugging
 
+5. **iOS Accessibility Compliance (iPhone 16)**
+   - Fixed touch target sizes to meet iOS ≥44px guideline
+   - Manual search input: Added min-h-11 (44px minimum height)
+   - Show products button: Upgraded from size="sm" to default with min-h-11
+   - Validated with Playwright on 393x852 portrait and 852x393 landscape viewports
+
 ## User Preferences
 
 Preferred communication style: Simple, everyday language.

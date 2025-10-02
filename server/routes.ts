@@ -1,7 +1,7 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import { insertProductSchema } from "@shared/schema";
+import { insertProductSchema, createProductSchema, type InsertProduct } from "@shared/schema";
 import multer from 'multer';
 import { createWorker, type Worker } from 'tesseract.js';
 import sharp from 'sharp';
@@ -217,41 +217,49 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Add new product (for saving external API results)
+  // Add new product (accepts partial data, generates ID and searchTerms)
   app.post('/api/products', async (req, res) => {
     try {
-      // Validate using Zod schema with proper error messages
-      const validationResult = insertProductSchema.safeParse(req.body);
+      // Accept EITHER full Product (with id/searchTerms) OR partial (without)
+      let validatedData;
+      const fullValidation = insertProductSchema.safeParse(req.body);
       
-      if (!validationResult.success) {
-        const errors = validationResult.error.issues.map(issue => ({
-          field: issue.path.join('.'),
-          message: issue.message
-        }));
-        return res.status(400).json({ 
-          error: 'Validation failed', 
-          details: errors,
-          received: Object.keys(req.body)
-        });
+      if (fullValidation.success) {
+        // Full product provided (from internal services)
+        validatedData = fullValidation.data;
+      } else {
+        // Partial product - validate and generate ID/searchTerms
+        const partialValidation = createProductSchema.safeParse(req.body);
+        
+        if (!partialValidation.success) {
+          const errors = partialValidation.error.issues.map(issue => ({
+            field: issue.path.join('.'),
+            message: issue.message
+          }));
+          return res.status(400).json({ 
+            error: 'Validation failed', 
+            details: errors,
+            received: Object.keys(req.body)
+          });
+        }
+        
+        validatedData = partialValidation.data;
       }
       
-      const product = validationResult.data;
+      // Check for similar products (potential duplicates) BEFORE generating ID
+      const similarProducts = await storage.findSimilarProducts(
+        validatedData.name, 
+        0.85, 
+        validatedData.composition
+      );
       
-      // Check if product already exists
-      const existing = await storage.getProductById(product.id);
-      if (existing) {
-        return res.status(409).json({ error: 'Product already exists', product: existing });
-      }
-      
-      // Check for similar products (potential duplicates) - includes composition comparison
-      const similarProducts = await storage.findSimilarProducts(product.name, 0.85, product.composition);
       if (similarProducts.length > 0) {
         const bestMatch = similarProducts[0];
         const namePercent = Math.round(bestMatch.nameSimilarity * 100);
         const compPercent = bestMatch.compositionSimilarity ? Math.round(bestMatch.compositionSimilarity * 100) : 'N/A';
         
-        console.log(`🚫 BLOCKING duplicate creation! Found ${similarProducts.length} similar product(s):`);
-        console.log(`  BEST MATCH: "${bestMatch.product.name}" (name: ${namePercent}%, composition: ${compPercent}%)`);
+        console.log(`🚫 POST /api/products - DUPLICATE DETECTED! Using existing product:`);
+        console.log(`  MATCHED: "${bestMatch.product.name}" (name: ${namePercent}%, composition: ${compPercent}%)`);
         
         // RETURN EXISTING product instead of creating duplicate
         return res.status(200).json({
@@ -267,7 +275,28 @@ export async function registerRoutes(app: Express): Promise<Server> {
         });
       }
       
-      const newProduct = await storage.addProduct(product);
+      // Generate ID and searchTerms if not provided
+      const fullProduct: InsertProduct = {
+        id: 'id' in validatedData && validatedData.id 
+          ? validatedData.id 
+          : `prod_manual_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+        name: validatedData.name,
+        dosage: validatedData.dosage,
+        composition: validatedData.composition,
+        price: validatedData.price,
+        searchTerms: 'searchTerms' in validatedData && validatedData.searchTerms
+          ? validatedData.searchTerms
+          : [
+              validatedData.name.toLowerCase(),
+              ...validatedData.name.toLowerCase().split(/\s+/).filter(w => w.length > 2)
+            ],
+        bestImageId: 'bestImageId' in validatedData ? validatedData.bestImageId : null,
+        imagesCount: 'imagesCount' in validatedData ? validatedData.imagesCount : 0,
+        isMedicine: 'isMedicine' in validatedData ? validatedData.isMedicine : 0
+      };
+      
+      const newProduct = await storage.addProduct(fullProduct);
+      console.log(`✅ POST /api/products - Created new product: ${newProduct.name}`);
       res.status(201).json(newProduct);
     } catch (error) {
       console.error('Failed to add product:', error);

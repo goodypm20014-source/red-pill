@@ -21,6 +21,10 @@ export const insertProductSchema = createInsertSchema(products).omit({ createdAt
 export type InsertProduct = z.infer<typeof insertProductSchema>;
 export type Product = typeof products.$inferSelect;
 
+// Partial product schema for creating products without ID/searchTerms
+export const createProductSchema = insertProductSchema.omit({ id: true, searchTerms: true });
+export type CreateProduct = z.infer<typeof createProductSchema>;
+
 // Analysis results schema  
 export const analysisResults = pgTable("analysis_results", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),

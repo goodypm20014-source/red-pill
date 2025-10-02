@@ -53,7 +53,7 @@ export class MemStorage implements IStorage {
 
   async getAllProducts(): Promise<Product[]> {
     return Array.from(this.products.values()).sort((a, b) => 
-      a.name.localeCompare(b.name, 'bg-BG')
+      a.name.localeCompare(b.name, 'bg-BG', { sensitivity: 'base' })
     );
   }
 
@@ -153,7 +153,12 @@ export class MemStorage implements IStorage {
 
 export class PostgreStorage implements IStorage {
   async getAllProducts(): Promise<Product[]> {
-    return await db.select().from(products).orderBy(products.name);
+    const allProducts = await db.select().from(products);
+    // Sort in JavaScript using locale-aware case-insensitive comparison (bg-BG)
+    // This ensures Cyrillic characters come before Latin, as expected in Bulgarian locale
+    return allProducts.sort((a, b) => 
+      a.name.localeCompare(b.name, 'bg-BG', { sensitivity: 'base' })
+    );
   }
 
   async getProductsCount(): Promise<number> {

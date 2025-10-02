@@ -27,6 +27,15 @@ PostgreSQL with Drizzle ORM is used for data storage, defining typed schemas for
 4.  **Claude Vision API**: Premium visual product recognition for complex labels.
 External findings and vision-identified products are automatically saved to PostgreSQL, creating a self-enriching database.
 
+**Product Database (Oct 2025):**
+- **Total Products**: 53 (deduplicated from 58)
+- **createdAt Timestamp**: All products now track creation time with automatic `defaultNow()` generation
+- **Alphabetical Sorting**: Products sorted using bg-BG locale-aware, case-insensitive comparison
+  - Cyrillic characters appear BEFORE Latin (e.g., "Есенциале Макс" before "ALIN Глухарче")
+  - Case-insensitive ordering (e.g., "bioherba" properly sorted with "BioTech")
+  - Implementation: JavaScript `localeCompare('bg-BG', { sensitivity: 'base' })` in both MemStorage and PostgreStorage
+- **Duplicate Prevention**: SQL-based deduplication completed, removed 5 duplicate entries with FK constraint awareness
+
 ### OCR and Recognition Pipeline (SIMPLIFIED: Gemini Vision Only)
 
 **SIMPIFIED APPROACH (Oct 2025):** Native camera integration with direct Gemini Vision recognition.

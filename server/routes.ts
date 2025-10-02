@@ -77,7 +77,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       );
       
       res.json({
-        version: packageJson.version || '1.0.0',
+        version: '1.0.2',
         buildTime: new Date().toISOString(),
         env: process.env.NODE_ENV || 'production'
       });

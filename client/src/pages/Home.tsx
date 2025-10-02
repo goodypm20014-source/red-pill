@@ -719,6 +719,7 @@ export default function Home() {
       {scanResult && (
         <>
           <ConfirmationModal
+            key={`confirm-${scanResult.productId || 'unknown'}-${Date.now()}`}
             open={scanState === "confirm"}
             onConfirm={handleConfirm}
             onCancel={handleCancel}
@@ -731,6 +732,7 @@ export default function Home() {
           />
 
           <AnalysisModal
+            key={`analysis-${scanResult.productId || 'unknown'}-${Date.now()}`}
             open={scanState === "analysis"}
             onClose={handleAnalysisClose}
             productName={scanResult.productName}
@@ -745,6 +747,7 @@ export default function Home() {
       {/* Analysis modal for products from database sheet */}
       {selectedProduct && (
         <AnalysisModal
+          key={`sheet-${selectedProduct.id}-${Date.now()}`}
           open={true}
           onClose={() => setSelectedProduct(null)}
           productName={selectedProduct.name}

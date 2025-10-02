@@ -46,6 +46,16 @@ External findings and vision-identified products are automatically saved to Post
   - Case-insensitive ordering (e.g., "bioherba" properly sorted with "BioTech")
   - Implementation: JavaScript `localeCompare('bg-BG', { sensitivity: 'base' })` in both MemStorage and PostgreStorage
 - **Duplicate Prevention**: SQL-based deduplication completed, removed 5 duplicate entries with FK constraint awareness
+- **Automatic Duplicate Detection** (Added Oct 2025):
+  - **Similarity Algorithm**: Levenshtein distance + token-based Jaccard similarity (weighted 60/40)
+  - **Case-Insensitive Matching**: All comparisons normalized to lowercase
+  - **API Endpoint**: `GET /api/products/duplicates?name=XXX&threshold=0.75` returns similar products
+  - **POST Validation**: Warning (not blocking) when adding products with similar names (threshold 0.80)
+  - **Threshold Sanitization**: Invalid values fallback to default 0.75, range validated (0-1)
+  - **Exact Match Detection**: Includes products with similarity = 1.0 (fixed bug where exact matches were excluded)
+  - **Examples**: "BioTech HYPER MASS" finds "BioTech HYPER MASS 5000" (77% similarity)
+  - **Storage Interface**: findSimilarProducts() method in both MemStorage and PostgreStorage
+  - **Performance**: O(n×m) complexity acceptable for current product count (~53 products)
 
 ### OCR and Recognition Pipeline (SIMPLIFIED: Gemini Vision Only)
 

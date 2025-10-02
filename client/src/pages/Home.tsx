@@ -522,6 +522,28 @@ export default function Home() {
     setRecognizedName("");
   };
 
+  const handleScanComposition = () => {
+    // Check if offline - Gemini Vision requires internet
+    if (!navigator.onLine) {
+      toast({
+        title: "Няма интернет връзка",
+        description: "За разпознаване с AI е необходим интернет.",
+        variant: "destructive",
+      });
+      return;
+    }
+    
+    // Switch to composition scan mode
+    setScanMode("composition");
+    
+    // Trigger camera after brief delay
+    setTimeout(() => {
+      if (fileInputRef.current) {
+        fileInputRef.current.click();
+      }
+    }, 300);
+  };
+
   return (
     <div className="min-h-screen bg-background flex flex-col">
       <header className="flex items-center justify-between p-6 pt-safe">
@@ -692,6 +714,7 @@ export default function Home() {
             overallRating={scanResult.analysis?.overallRating || 0}
             productId={scanResult.productId}
             initialAnalysis={scanResult.analysis}
+            onScanComposition={handleScanComposition}
           />
         </>
       )}

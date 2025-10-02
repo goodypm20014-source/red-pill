@@ -8,10 +8,13 @@ import {
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import RatingCriterion from "./RatingCriterion";
 import AlternativeCard from "./AlternativeCard";
 import IngredientChip from "./IngredientChip";
-import { Pill, Droplets, AlertTriangle, Users, Sparkles, FlaskConical, Building2, ShieldCheck, Coins } from "lucide-react";
+import { Pill, Droplets, AlertTriangle, Users, Sparkles, FlaskConical, Building2, ShieldCheck, Coins, Camera } from "lucide-react";
+import { isGenericAnalysis, getGenericAnalysisMessage } from "@/lib/analysis-utils";
 
 interface AnalysisModalProps {
   open: boolean;
@@ -20,6 +23,7 @@ interface AnalysisModalProps {
   overallRating: number;
   productId?: string;
   initialAnalysis?: any;
+  onScanComposition?: () => void;
 }
 
 export default function AnalysisModal({
@@ -29,6 +33,7 @@ export default function AnalysisModal({
   overallRating,
   productId,
   initialAnalysis,
+  onScanComposition,
 }: AnalysisModalProps) {
   // Fetch product details with embedded analysis
   const { data: product, isLoading: productLoading } = useQuery<any>({
@@ -202,6 +207,31 @@ export default function AnalysisModal({
             </section>
 
             <Separator />
+
+            {/* Generic analysis alert - show "Scan Ingredients" button */}
+            {analysis && isGenericAnalysis(analysis) && onScanComposition && (
+              <Alert className="border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/30">
+                <Camera className="h-4 w-4 text-amber-600 dark:text-amber-500" />
+                <AlertDescription className="flex items-center justify-between gap-4">
+                  <span className="text-sm text-amber-800 dark:text-amber-200 flex-1">
+                    {getGenericAnalysisMessage(analysis)}
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="default"
+                    onClick={() => {
+                      onClose();
+                      onScanComposition();
+                    }}
+                    className="flex-shrink-0"
+                    data-testid="button-scan-composition"
+                  >
+                    <Camera className="h-4 w-4 mr-2" />
+                    Снимай съставките
+                  </Button>
+                </AlertDescription>
+              </Alert>
+            )}
 
             {/* Extended narrative sections */}
             {analysis && (analysis.composition || analysis.dosage || analysis.efficacy || 

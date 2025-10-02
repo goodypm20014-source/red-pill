@@ -31,23 +31,23 @@ export default function AnalysisModal({
   initialAnalysis,
 }: AnalysisModalProps) {
   // Fetch product details
-  const { data: product, isLoading: productLoading } = useQuery({
+  const { data: product, isLoading: productLoading } = useQuery<any>({
     queryKey: ['/api/products', productId],
     enabled: !!productId && open,
   });
 
   // Fetch analysis details (use initialAnalysis if provided)
-  const { data: analysis, isLoading: analysisLoading } = useQuery({
+  const { data: analysis, isLoading: analysisLoading } = useQuery<any>({
     queryKey: ['/api/analysis', productId],
     enabled: !!productId && open && !initialAnalysis,
     initialData: initialAnalysis,
   });
 
   // Fetch alternatives
-  const { data: alternatives = [] } = useQuery({
+  const { data: alternatives = [] } = useQuery<any[]>({
     queryKey: ['/api/products'],
     enabled: open,
-    select: (products) => {
+    select: (products: any[]) => {
       if (!analysis?.alternatives) return [];
       return products.filter((p: any) => 
         analysis.alternatives.includes(p.id)
@@ -186,6 +186,84 @@ export default function AnalysisModal({
             </section>
 
             <Separator />
+
+            {/* Extended narrative sections */}
+            {analysis && (analysis.composition || analysis.dosage || analysis.efficacy || 
+                         analysis.advantages || analysis.disadvantages || analysis.absorption || 
+                         analysis.contraindicationsDetailed || analysis.usageRecommendations || 
+                         analysis.summary) && (
+              <>
+                <section>
+                  <h3 className="font-semibold text-foreground mb-4">📋 Детайлен анализ</h3>
+                  <div className="space-y-6">
+                    {analysis.composition && (
+                      <div>
+                        <h4 className="text-sm font-medium text-foreground mb-2">Състав и съставки</h4>
+                        <p className="text-sm text-muted-foreground whitespace-pre-wrap">{analysis.composition}</p>
+                      </div>
+                    )}
+                    
+                    {analysis.dosage && (
+                      <div>
+                        <h4 className="text-sm font-medium text-foreground mb-2">Дозировка и приложение</h4>
+                        <p className="text-sm text-muted-foreground whitespace-pre-wrap">{analysis.dosage}</p>
+                      </div>
+                    )}
+                    
+                    {analysis.efficacy && (
+                      <div>
+                        <h4 className="text-sm font-medium text-foreground mb-2">Ефикасност и научна база</h4>
+                        <p className="text-sm text-muted-foreground whitespace-pre-wrap">{analysis.efficacy}</p>
+                      </div>
+                    )}
+                    
+                    {analysis.advantages && (
+                      <div>
+                        <h4 className="text-sm font-medium text-foreground mb-2">Предимства</h4>
+                        <p className="text-sm text-muted-foreground whitespace-pre-wrap">{analysis.advantages}</p>
+                      </div>
+                    )}
+                    
+                    {analysis.disadvantages && (
+                      <div>
+                        <h4 className="text-sm font-medium text-foreground mb-2">Недостатъци и ограничения</h4>
+                        <p className="text-sm text-muted-foreground whitespace-pre-wrap">{analysis.disadvantages}</p>
+                      </div>
+                    )}
+                    
+                    {analysis.absorption && (
+                      <div>
+                        <h4 className="text-sm font-medium text-foreground mb-2">Усвояемост и синергия</h4>
+                        <p className="text-sm text-muted-foreground whitespace-pre-wrap">{analysis.absorption}</p>
+                      </div>
+                    )}
+                    
+                    {analysis.contraindicationsDetailed && (
+                      <div>
+                        <h4 className="text-sm font-medium text-foreground mb-2">Противопоказания (детайлно)</h4>
+                        <p className="text-sm text-muted-foreground whitespace-pre-wrap">{analysis.contraindicationsDetailed}</p>
+                      </div>
+                    )}
+                    
+                    {analysis.usageRecommendations && (
+                      <div>
+                        <h4 className="text-sm font-medium text-foreground mb-2">Препоръки за употреба</h4>
+                        <p className="text-sm text-muted-foreground whitespace-pre-wrap">{analysis.usageRecommendations}</p>
+                      </div>
+                    )}
+                    
+                    {analysis.summary && (
+                      <div>
+                        <h4 className="text-sm font-medium text-foreground mb-2">Обобщение</h4>
+                        <p className="text-sm text-muted-foreground whitespace-pre-wrap">{analysis.summary}</p>
+                      </div>
+                    )}
+                  </div>
+                </section>
+
+                <Separator />
+              </>
+            )}
 
             <section>
               <h3 className="font-semibold text-foreground mb-3">Топ 3 Алтернативи</h3>

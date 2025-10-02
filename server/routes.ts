@@ -186,6 +186,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       // Get analysis if exists
       const analysis = await storage.getAnalysisResult(product.id);
+      console.log(`📊 GET /api/products/${product.id} - Analysis:`, analysis ? 'Found' : 'Not found');
       
       // Get best image if exists
       const bestImage = await storage.getBestProductImage(product.id);
@@ -1465,9 +1466,25 @@ async function generateProductAnalysis(product: any): Promise<any> {
       .replace(/```json\s*/g, '')  // Remove ```json
       .replace(/```\s*/g, '')       // Remove ```
       .replace(/,(\s*[}\]])/g, '$1') // Remove trailing commas
+      .replace(/\n/g, ' ')          // Remove newlines that might break parsing
+      .replace(/\s+/g, ' ')         // Normalize whitespace
       .trim();
     
-    const aiResponse = JSON.parse(responseText);
+    let aiResponse;
+    try {
+      aiResponse = JSON.parse(responseText);
+    } catch (parseError: any) {
+      console.error('❌ JSON parse error at position:', parseError.message);
+      console.error('Response text sample:', responseText.substring(0, 500));
+      
+      // Try to find and parse just the JSON object
+      const jsonMatch = responseText.match(/\{[\s\S]*\}/);
+      if (jsonMatch) {
+        aiResponse = JSON.parse(jsonMatch[0]);
+      } else {
+        throw new Error('Failed to parse AI response as JSON');
+      }
+    }
 
     // Calculate weighted overall rating
     const scores = aiResponse.scores;

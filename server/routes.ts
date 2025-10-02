@@ -684,6 +684,43 @@ Be precise with the brand and product name. If you can't read it clearly, return
     }
   });
 
+  // Image hash search endpoint - find similar products by perceptual hash
+  app.post('/api/images/search-by-hash', async (req, res) => {
+    try {
+      const { hash, maxDistance = 8 } = req.body;
+      
+      if (!hash || typeof hash !== 'string' || hash.length !== 16) {
+        return res.status(400).json({ error: 'Valid 16-character hex hash required' });
+      }
+      
+      // Search for matching products by image hash
+      const matches = await storage.searchProductsByImageHash(hash, maxDistance);
+      
+      if (matches.length === 0) {
+        return res.json({ 
+          found: false, 
+          matches: [] 
+        });
+      }
+      
+      // Return best match (lowest Hamming distance)
+      const bestMatch = matches[0];
+      
+      res.json({
+        found: true,
+        product: bestMatch.product,
+        image: bestMatch.image,
+        distance: bestMatch.distance,
+        confidence: bestMatch.distance <= 8 ? 'strong' : 'probable',
+        allMatches: matches.slice(0, 3) // Top 3 matches
+      });
+      
+    } catch (error) {
+      console.error('Image hash search error:', error);
+      res.status(500).json({ error: 'Failed to search by image hash' });
+    }
+  });
+
   // OCR endpoint - scan image and extract text
   app.post('/api/ocr/scan', upload.single('image'), async (req: any, res) => {
     // Check for rejected files (MIME validation failed)

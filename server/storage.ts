@@ -390,6 +390,37 @@ export class PostgreStorage implements IStorage {
   async deleteProductImage(imageId: string): Promise<void> {
     await db.delete(productImages).where(eq(productImages.id, imageId));
   }
+
+  async searchProductsByImageHash(queryHash: string, maxDistance: number = 8): Promise<Array<{
+    product: Product;
+    image: ProductImage;
+    distance: number;
+  }>> {
+    // Import Hamming distance function
+    const { hammingDistance } = await import('./utils/image-hashing');
+    
+    // Get all product images with hashes
+    const allImages = await db.select().from(productImages).where(sql`phash64 IS NOT NULL`);
+    
+    const matches: Array<{ product: Product; image: ProductImage; distance: number }> = [];
+    
+    for (const image of allImages) {
+      if (image.phash64) {
+        const distance = hammingDistance(queryHash, image.phash64);
+        
+        if (distance <= maxDistance) {
+          // Get associated product
+          const product = await this.getProductById(image.productId);
+          if (product) {
+            matches.push({ product, image, distance });
+          }
+        }
+      }
+    }
+    
+    // Sort by distance (closest first)
+    return matches.sort((a, b) => a.distance - b.distance);
+  }
 }
 
 export const storage = new PostgreStorage();

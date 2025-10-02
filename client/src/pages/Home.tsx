@@ -8,6 +8,7 @@ import ManualInputModal from "@/components/ManualInputModal";
 import DeepSearchModal from "@/components/DeepSearchModal";
 import { visionScanImage, searchOnline } from "@/lib/ocr";
 import { uploadProductImage } from "@/lib/imageCompression";
+import { computeDHash } from "@/lib/perceptual-hash";
 import { useToast } from "@/hooks/use-toast";
 import { useQuery } from "@tanstack/react-query";
 import { queryClient } from "@/lib/queryClient";
@@ -62,7 +63,48 @@ export default function Home() {
       setRecognizedName("");
       setSelectedFile(file);
       
-      // SIMPLIFIED: Use only Gemini Vision (no Tesseract OCR, no cache)
+      // STEP 1: Try perceptual hash matching FIRST (saves AI credits!)
+      console.log('🔍 Computing image hash for local matching...');
+      const imageHash = await computeDHash(file);
+      
+      const hashResponse = await fetch('/api/images/search-by-hash', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ hash: imageHash, maxDistance: 8 })
+      });
+      
+      if (hashResponse.ok) {
+        const hashResult = await hashResponse.json();
+        
+        if (hashResult.found && hashResult.confidence === 'strong') {
+          // Strong hash match found! Skip AI Vision entirely
+          console.log(`✅ Local hash match found! Distance: ${hashResult.distance}, Product: ${hashResult.product.name}`);
+          
+          setRecognizedName(hashResult.product.name);
+          setScanState("recognized");
+          await new Promise(resolve => setTimeout(resolve, 1500));
+          
+          // Get analysis
+          const analysisResponse = await fetch(`/api/analysis/${hashResult.product.id}`);
+          const analysis = analysisResponse.ok ? await analysisResponse.json() : null;
+          
+          setScanResult({
+            productName: hashResult.product.name,
+            composition: hashResult.product.composition,
+            confidence: 95,
+            productId: hashResult.product.id,
+            analysis,
+            imageUrl: hashResult.image.imageUrl,
+            matchScore: hashResult.image.matchScore,
+          });
+          setScanState("confirm");
+          return;
+        } else {
+          console.log('❌ No strong hash match, proceeding to AI Vision...');
+        }
+      }
+      
+      // STEP 2: No hash match - use Gemini Vision (costs credits)
       console.log('📸 Using Gemini Vision for recognition...');
       
       const visionResult = await visionScanImage(file);

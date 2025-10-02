@@ -268,19 +268,12 @@ export default function Home() {
           return;
         }
         
-        // Fetch full product details with analysis
-        const productResponse = await fetch(`/api/products/${product.id}`);
-        if (!productResponse.ok) {
-          throw new Error('Failed to fetch product details');
-        }
-        const fullProduct = await productResponse.json();
-        
         setScanResult({
-          productName: fullProduct.name,
-          composition: fullProduct.composition,
+          productName: product.name,
+          composition: product.composition,
           confidence: 95,
-          productId: fullProduct.id,
-          analysis: fullProduct.analysis || null,
+          productId: product.id,
+          analysis: null, // Analysis will be loaded after confirmation
         });
         
         setScanState("confirm");

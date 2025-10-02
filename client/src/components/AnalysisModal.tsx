@@ -30,18 +30,15 @@ export default function AnalysisModal({
   productId,
   initialAnalysis,
 }: AnalysisModalProps) {
-  // Fetch product details
+  // Fetch product details with embedded analysis
   const { data: product, isLoading: productLoading } = useQuery<any>({
     queryKey: ['/api/products', productId],
     enabled: !!productId && open,
   });
 
-  // Fetch analysis details (use initialAnalysis if provided)
-  const { data: analysis, isLoading: analysisLoading } = useQuery<any>({
-    queryKey: ['/api/analysis', productId],
-    enabled: !!productId && open && !initialAnalysis,
-    initialData: initialAnalysis,
-  });
+  // Use analysis from product or initialAnalysis prop
+  const analysis = product?.analysis || initialAnalysis;
+  const analysisLoading = productLoading;
 
   // Fetch alternatives
   const { data: alternatives = [] } = useQuery<any[]>({

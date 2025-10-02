@@ -32,7 +32,12 @@ export default function AnalysisModal({
 }: AnalysisModalProps) {
   // Fetch product details with embedded analysis
   const { data: product, isLoading: productLoading } = useQuery<any>({
-    queryKey: ['/api/products', productId],
+    queryKey: ['/api/products', productId, 'detail'],
+    queryFn: async () => {
+      const res = await fetch(`/api/products/${productId}`);
+      if (!res.ok) throw new Error('Failed to fetch product');
+      return res.json();
+    },
     enabled: !!productId && open,
   });
 
@@ -79,12 +84,26 @@ export default function AnalysisModal({
         data-testid="modal-analysis"
       >
         <DialogHeader>
-          <DialogTitle className="text-xl">{productName}</DialogTitle>
-          <div className="flex items-center gap-2 mt-2">
-            <span className="text-3xl font-bold text-primary" data-testid="text-overall-rating">
-              {analysis?.overallRating || overallRating || 0}
-            </span>
-            <span className="text-sm text-muted-foreground">/ 100</span>
+          <div className="flex items-start gap-4">
+            {product?.bestImage?.imageUrl && (
+              <div className="w-20 h-20 rounded-md bg-muted flex-shrink-0 overflow-hidden">
+                <img 
+                  src={product.bestImage.imageUrl} 
+                  alt={productName} 
+                  className="w-full h-full object-cover"
+                  data-testid="img-product"
+                />
+              </div>
+            )}
+            <div className="flex-1">
+              <DialogTitle className="text-xl">{productName}</DialogTitle>
+              <div className="flex items-center gap-2 mt-2">
+                <span className="text-3xl font-bold text-primary" data-testid="text-overall-rating">
+                  {analysis?.overallRating || overallRating || 0}
+                </span>
+                <span className="text-sm text-muted-foreground">/ 100</span>
+              </div>
+            </div>
           </div>
         </DialogHeader>
         

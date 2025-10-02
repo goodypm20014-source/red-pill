@@ -95,6 +95,7 @@ export default function ConfirmationModal({
               name={productName}
               composition={composition}
               confidence={confidence}
+              imageSrc={imageUrl}
             />
           </div>
         )}

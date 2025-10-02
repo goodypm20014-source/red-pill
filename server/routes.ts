@@ -176,7 +176,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Get product by ID with analysis
+  // Get product by ID with analysis and best image
   app.get('/api/products/:id', async (req, res) => {
     try {
       const product = await storage.getProductById(req.params.id);
@@ -187,9 +187,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Get analysis if exists
       const analysis = await storage.getAnalysisResult(product.id);
       
+      // Get best image if exists
+      const bestImage = await storage.getBestProductImage(product.id);
+      
       res.json({
         ...product,
-        analysis: analysis || null
+        analysis: analysis || null,
+        bestImage: bestImage || null
       });
     } catch (error) {
       console.error('Error fetching product:', error);

@@ -40,6 +40,7 @@ export default function Home() {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [ocrTextForUpload, setOcrTextForUpload] = useState<string>("");
   const [productsSheetOpen, setProductsSheetOpen] = useState(false);
+  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const { toast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -736,6 +737,18 @@ export default function Home() {
         </>
       )}
 
+      {/* Analysis modal for products from database sheet */}
+      {selectedProduct && (
+        <AnalysisModal
+          open={true}
+          onClose={() => setSelectedProduct(null)}
+          productName={selectedProduct.name}
+          overallRating={selectedProduct.analysis?.overallRating || 0}
+          productId={selectedProduct.id}
+          initialAnalysis={selectedProduct.analysis}
+        />
+      )}
+
       {/* Products list sheet */}
       <Sheet open={productsSheetOpen} onOpenChange={setProductsSheetOpen}>
         <SheetContent side="bottom" className="h-[80vh]">
@@ -760,8 +773,12 @@ export default function Home() {
                 {allProducts.map((product) => (
                   <li
                     key={product.id}
-                    className="p-4 rounded-md border bg-card hover-elevate"
+                    className="p-4 rounded-md border bg-card hover-elevate cursor-pointer"
                     data-testid={`product-item-${product.id}`}
+                    onClick={() => {
+                      setProductsSheetOpen(false);
+                      setTimeout(() => setSelectedProduct(product), 150);
+                    }}
                   >
                     <div className="font-medium text-foreground" data-testid={`product-name-${product.id}`}>
                       {product.name}

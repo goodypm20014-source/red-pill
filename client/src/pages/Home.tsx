@@ -347,6 +347,11 @@ export default function Home() {
       
       // Layer 1: Simple fuzzy search in database (NOT OCR analysis)
       const searchResponse = await fetch(`/api/products/search?q=${encodeURIComponent(searchQuery)}`);
+      
+      if (!searchResponse.ok) {
+        throw new Error(`Search failed: ${searchResponse.status} ${searchResponse.statusText}`);
+      }
+      
       const products = await searchResponse.json();
       
       if (products && products.length > 0) {

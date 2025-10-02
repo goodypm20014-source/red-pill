@@ -1,6 +1,7 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
+import { insertProductSchema } from "@shared/schema";
 import multer from 'multer';
 import { createWorker, type Worker } from 'tesseract.js';
 import sharp from 'sharp';
@@ -77,7 +78,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       );
       
       res.json({
-        version: '1.0.3',
+        version: '1.0.4',
         buildTime: new Date().toISOString(),
         env: process.env.NODE_ENV || 'production'
       });
@@ -219,11 +220,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Add new product (for saving external API results)
   app.post('/api/products', async (req, res) => {
     try {
-      const product = req.body;
-      // Allow empty composition for legacy data, but composition field must exist
-      if (!product.id || !product.name || !product.dosage || product.composition === undefined || !product.price || !product.searchTerms) {
-        return res.status(400).json({ error: 'Missing required product fields' });
+      // Validate using Zod schema with proper error messages
+      const validationResult = insertProductSchema.safeParse(req.body);
+      
+      if (!validationResult.success) {
+        const errors = validationResult.error.issues.map(issue => ({
+          field: issue.path.join('.'),
+          message: issue.message
+        }));
+        return res.status(400).json({ 
+          error: 'Validation failed', 
+          details: errors,
+          received: Object.keys(req.body)
+        });
       }
+      
+      const product = validationResult.data;
       
       // Check if product already exists
       const existing = await storage.getProductById(product.id);

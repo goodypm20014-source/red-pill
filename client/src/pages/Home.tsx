@@ -220,6 +220,11 @@ export default function Home() {
       if (error.message?.includes('GEMINI_API_KEY') || error.message?.includes('Vision search unavailable')) {
         errorTitle = "AI визията е недостъпна";
         errorDescription = "Моля, опитайте ръчно търсене.";
+      } else if (error.message?.includes('претоварен') || 
+                 error.message?.includes('overloaded') || 
+                 error.message?.includes('503')) {
+        errorTitle = "AI е временно претоварен";
+        errorDescription = "Системата опита 3 пъти, но Google сървърът е зает. Изчакайте 30 секунди и опитайте отново.";
       } else if (error.message?.includes('Failed to fetch') || error.message?.includes('Network')) {
         errorTitle = "Проблем с връзката";
         errorDescription = "Проверете интернет връзката и опитайте отново.";

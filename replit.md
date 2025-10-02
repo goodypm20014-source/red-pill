@@ -6,6 +6,20 @@
 
 ## Recent Changes
 
+### Version 1.0.5 (October 2, 2025)
+**Gemini API Reliability Improvements:**
+
+1. **Automatic Retry Logic for 503 Errors**
+   - Added exponential backoff retry mechanism (3 attempts: 1s, 2s, 4s delays)
+   - Handles Google Gemini API overload (503 Service Unavailable) gracefully
+   - Frontend displays user-friendly message: "AI е временно претоварен. Изчакайте 30 секунди..."
+   - Backend logs retry attempts with timestamps for debugging
+
+2. **Enhanced Error Messages**
+   - Differentiated error handling for: API key issues, quota exceeded, overload (503), network failures
+   - Bulgarian error messages guide users on next steps (retry timing, manual search alternative)
+   - Status code 503 properly propagated for temporary failures vs 500 for permanent errors
+
 ### Version 1.0.4 (October 2, 2025)
 **Critical Bug Fixes & Improvements:**
 

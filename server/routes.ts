@@ -78,7 +78,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       );
       
       res.json({
-        version: '1.0.4',
+        version: '1.0.5',
         buildTime: new Date().toISOString(),
         env: process.env.NODE_ENV || 'production'
       });
@@ -375,6 +375,35 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Retry helper for Gemini API (handles 503 overload errors)
+  async function retryGeminiCall<T>(
+    fn: () => Promise<T>, 
+    maxRetries = 3, 
+    delayMs = 1000
+  ): Promise<T> {
+    for (let attempt = 1; attempt <= maxRetries; attempt++) {
+      try {
+        return await fn();
+      } catch (error: any) {
+        const is503 = error.message?.includes('503') || 
+                      error.message?.includes('overloaded') ||
+                      error.message?.includes('Service Unavailable');
+        
+        const isLastAttempt = attempt === maxRetries;
+        
+        if (is503 && !isLastAttempt) {
+          const waitTime = delayMs * Math.pow(2, attempt - 1); // Exponential backoff
+          console.log(`⏳ Gemini API overloaded (503). Retry ${attempt}/${maxRetries} in ${waitTime}ms...`);
+          await new Promise(resolve => setTimeout(resolve, waitTime));
+          continue;
+        }
+        
+        throw error; // Rethrow if not 503 or last attempt
+      }
+    }
+    throw new Error('Retry failed'); // Should never reach here
+  }
+
   // Google Gemini Vision deep search (FREE, 1500 calls/day)
   app.post('/api/vision-search', upload.single('image'), async (req: any, res) => {
     // Check for API key
@@ -420,16 +449,18 @@ Return ONLY a JSON object with this structure:
 
 Be precise with the brand and product name. If you can't read it clearly, return null.`;
 
-      // Call Gemini Vision API with proper format
-      const result = await model.generateContent([
-        {
-          inlineData: {
-            data: base64Image,
-            mimeType: req.file.mimetype, // Use actual uploaded file MIME type
+      // Call Gemini Vision API with RETRY LOGIC (3 attempts with exponential backoff)
+      const result = await retryGeminiCall(async () => {
+        return await model.generateContent([
+          {
+            inlineData: {
+              data: base64Image,
+              mimeType: req.file.mimetype,
+            },
           },
-        },
-        { text: prompt }
-      ]);
+          { text: prompt }
+        ]);
+      });
 
       // Parse response
       const response = result.response;
@@ -648,17 +679,26 @@ Be precise with the brand and product name. If you can't read it clearly, return
       
       // Provide user-friendly error message
       let userMessage = error.message;
+      let statusCode = 500;
+      
       if (error.message?.includes('API key')) {
         userMessage = 'Gemini API key е невалиден';
+        statusCode = 503;
       } else if (error.message?.includes('quota')) {
-        userMessage = 'Превишен лимит на API заявки';
+        userMessage = 'Превишен дневен лимит на Gemini API (1500 заявки)';
+        statusCode = 503;
+      } else if (error.message?.includes('503') || 
+                 error.message?.includes('overloaded') || 
+                 error.message?.includes('Service Unavailable')) {
+        userMessage = 'Gemini API е временно претоварен. Моля, опитайте отново след няколко секунди.';
+        statusCode = 503;
       } else if (error.message?.includes('parse')) {
         userMessage = 'Не успях да разчета отговора на AI';
       }
       
-      res.status(500).json({ 
+      res.status(statusCode).json({ 
         error: 'Vision search failed',
-        message: userMessage || 'Възникна грешка при разпознаване'
+        message: userMessage || 'Възникна грешка при разпознаване. Моля, опитайте отново.'
       });
     } finally {
       // Clean up uploaded file

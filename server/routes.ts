@@ -125,6 +125,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       console.log('🔍 Duplicates endpoint called with query:', req.query);
       const name = req.query.name as string;
+      const composition = req.query.composition as string | undefined;
       
       // Sanitize threshold parameter - fallback to default if invalid
       let threshold = 0.75; // default
@@ -142,8 +143,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ error: 'Product name parameter required' });
       }
       
-      console.log(`🔍 Searching for products similar to "${name}" (threshold: ${threshold})`);
-      const similarProducts = await storage.findSimilarProducts(name, threshold);
+      const searchMode = composition ? 'name + composition' : 'name only';
+      console.log(`🔍 Searching for products similar to "${name}" (${searchMode}, threshold: ${threshold})`);
+      const similarProducts = await storage.findSimilarProducts(name, threshold, composition);
       console.log(`✅ Found ${similarProducts.length} similar products`);
       res.json(similarProducts);
     } catch (error) {
@@ -191,7 +193,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post('/api/products', async (req, res) => {
     try {
       const product = req.body;
-      if (!product.id || !product.name || !product.dosage || !product.composition || !product.price || !product.searchTerms) {
+      // Allow empty composition for legacy data, but composition field must exist
+      if (!product.id || !product.name || !product.dosage || product.composition === undefined || !product.price || !product.searchTerms) {
         return res.status(400).json({ error: 'Missing required product fields' });
       }
       

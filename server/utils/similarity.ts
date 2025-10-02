@@ -140,6 +140,7 @@ export function calculateCompositionSimilarity(composition1: string, composition
  * Check if two products are duplicates based on name AND composition
  * Logic:
  * - If names are very different (<threshold) → NOT duplicate
+ * - If composition is missing/empty → Fallback to name-only (for legacy data)
  * - If names are similar (>=threshold) but composition is very different (<0.3) → NOT duplicate
  * - If names are similar AND composition is similar (>=0.5) → Likely duplicate
  */
@@ -155,6 +156,12 @@ export function isDuplicateProduct(
   // Names too different → definitely not duplicates
   if (nameSimilarity < nameThreshold) {
     return { isDuplicate: false, nameSimilarity, compositionSimilarity: 0 };
+  }
+  
+  // If either composition is missing/empty → Fallback to name-only comparison (for legacy data)
+  if (!composition1 || !composition2 || composition1.trim().length < 5 || composition2.trim().length < 5) {
+    const isDuplicate = nameSimilarity >= nameThreshold;
+    return { isDuplicate, nameSimilarity, compositionSimilarity: 0 };
   }
   
   // Names are similar, check composition

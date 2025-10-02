@@ -38,7 +38,17 @@ export default function UpdateBanner() {
       
       if (storedVersion !== versionInfo.version) {
         console.log(`Version mismatch: stored=${storedVersion}, server=${versionInfo.version}`);
-        setShowBanner(true);
+        
+        // Auto-update version in localStorage (no banner for minor updates)
+        localStorage.setItem('app_version', versionInfo.version);
+        
+        // Only show banner for major version changes (e.g., 1.x → 2.x)
+        const storedMajor = parseInt(storedVersion.split('.')[0]);
+        const serverMajor = parseInt(versionInfo.version.split('.')[0]);
+        
+        if (storedMajor !== serverMajor) {
+          setShowBanner(true);
+        }
       } else {
         localStorage.setItem('app_version', versionInfo.version);
       }

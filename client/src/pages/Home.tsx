@@ -72,6 +72,17 @@ export default function Home() {
       setScanState("recognized");
       await new Promise(resolve => setTimeout(resolve, 1500));
       
+      // Check if detected product is a medicine
+      if (visionResult.isMedicine) {
+        toast({
+          title: "Лекарствен продукт",
+          description: visionResult.message || "Не предлагаме информация за лекарствени продукти. Моля, консултирайте се с лекар или фармацевт.",
+          variant: "destructive",
+        });
+        setScanState("idle");
+        return;
+      }
+      
       if (visionResult.found && visionResult.product) {
         // Product found in database
         let imageUrl: string | undefined;

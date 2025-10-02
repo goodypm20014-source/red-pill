@@ -362,11 +362,26 @@ Be precise with the brand and product name. If you can't read it clearly, return
         });
       }
 
+      // Check if product is a medicine (before external search or creating new product)
+      console.log('🏥 Checking if product is a medicine...');
+      const isMedicine = await checkIfMedicine(visionData.name, visionData.ingredients || '');
+      
+      if (isMedicine) {
+        console.log('❌ Medicine detected - we do not provide information for medicines');
+        return res.json({
+          found: false,
+          isMedicine: true,
+          productName: visionData.name,
+          message: 'Не предлагаме информация за лекарствени продукти. Моля, консултирайте се с лекар или фармацевт.'
+        });
+      }
+
       // Product not in database - try online search with vision-extracted name
       console.log('🌐 Product not in DB, searching online with vision-extracted name...');
       const externalProduct = await searchExternalAPIs(visionData.name);
       
       if (externalProduct) {
+        externalProduct.isMedicine = 0; // Ensure it's marked as supplement
         const savedProduct = await storage.addProduct(externalProduct);
         const analysis = await generateProductAnalysis(savedProduct);
         if (analysis) {
@@ -394,10 +409,12 @@ Be precise with the brand and product name. If you can't read it clearly, return
         price: 0,
         searchTerms: [
           visionData.name.toLowerCase(),
-          ...visionData.name.toLowerCase().split(/\s+/).filter(w => w.length > 2)
+          ...visionData.name.toLowerCase().split(/\s+/).filter((w: string) => w.length > 2)
         ],
         bestImageId: null,
-        imagesCount: 0
+        imagesCount: 0,
+        isMedicine: 0, // Supplement (already checked above)
+        createdAt: new Date()
       };
       
       const savedProduct = await storage.addProduct(newProduct);
@@ -1107,6 +1124,58 @@ function verifyProductMatchReverse(
   }
   
   return { isVerified: verified, matchReason: reason };
+}
+
+// AI-powered medicine detection using Gemini
+async function checkIfMedicine(productName: string, composition: string): Promise<boolean> {
+  try {
+    if (!process.env.GEMINI_API_KEY) {
+      console.log('⚠️ Gemini API key not available, skipping medicine check');
+      return false; // Assume supplement if can't check
+    }
+
+    const { GoogleGenerativeAI } = await import('@google/generative-ai');
+    const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+    const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash" });
+
+    const prompt = `Анализирай дали следният продукт е ЛЕКАРСТВО или ХРАНИТЕЛНА ДОБАВКА.
+
+ПРОДУКТ:
+Име: ${productName}
+Състав: ${composition}
+
+КРИТЕРИИ ЗА ЛЕКАРСТВО:
+1. Има РУ номер (Разрешение за употреба от ИАЛ)
+2. Твърди терапевтични ефекти: "за лечение на", "лекува", "терапия"
+3. Съдържа думата "лекарство" или "лекарствен продукт" в описанието
+4. Продава се САМО в аптеки с рецепта или като OTC лекарство
+5. Има медицинска листовка (package leaflet)
+
+КРИТЕРИИ ЗА ДОБАВКА:
+1. Етикет "Food Supplement" или "Хранителна добавка"
+2. Текстове: "подпомага", "поддържа", "допринася" (НЕ "лекува")
+3. Има надпис "Не заменя разнообразното хранене"
+4. Регистрирана в БАБХ (не в ИАЛ)
+
+ПРИМЕРИ:
+- ЛЕКАРСТВО: "Есенциале Макс 600" (лекува хепатит, има РУ номер, лекарствен продукт)
+- ДОБАВКА: "BCAA" (подпомага възстановяването, спортна храна)
+- ДОБАВКА: "Vitamin C 1000mg" (хранителна добавка за имунитет)
+
+ОТГОВОР:
+Отговори САМО с "MEDICINE" или "SUPPLEMENT" (една дума).`;
+
+    const result = await model.generateContent(prompt);
+    const response = result.response.text().trim().toUpperCase();
+    
+    const isMedicine = response.includes('MEDICINE');
+    console.log(`🏥 Medicine check for "${productName}": ${isMedicine ? 'MEDICINE ❌' : 'SUPPLEMENT ✅'} (AI response: ${response})`);
+    
+    return isMedicine;
+  } catch (error) {
+    console.error('Error checking if medicine:', error);
+    return false; // Assume supplement on error
+  }
 }
 
 // AI-powered product analysis function

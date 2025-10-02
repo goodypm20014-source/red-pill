@@ -52,17 +52,22 @@ export class MemStorage implements IStorage {
   }
 
   async getAllProducts(): Promise<Product[]> {
-    return Array.from(this.products.values()).sort((a, b) => 
-      a.name.localeCompare(b.name, 'bg-BG', { sensitivity: 'base' })
-    );
+    // Filter out medicines (isMedicine = 1), only return supplements
+    return Array.from(this.products.values())
+      .filter(p => p.isMedicine === 0)
+      .sort((a, b) => 
+        a.name.localeCompare(b.name, 'bg-BG', { sensitivity: 'base' })
+      );
   }
 
   async getProductsCount(): Promise<number> {
-    return this.products.size;
+    // Count only supplements (exclude medicines)
+    return Array.from(this.products.values()).filter(p => p.isMedicine === 0).length;
   }
 
   async searchProducts(query: string): Promise<Product[]> {
-    const products = Array.from(this.products.values());
+    // Filter out medicines from search results
+    const products = Array.from(this.products.values()).filter(p => p.isMedicine === 0);
     
     // Generate all search variations with transliteration
     const queryVariations = generateSearchVariations(query);
@@ -153,7 +158,8 @@ export class MemStorage implements IStorage {
 
 export class PostgreStorage implements IStorage {
   async getAllProducts(): Promise<Product[]> {
-    const allProducts = await db.select().from(products);
+    // Filter out medicines (isMedicine = 1), only return supplements
+    const allProducts = await db.select().from(products).where(eq(products.isMedicine, 0));
     // Sort in JavaScript using locale-aware case-insensitive comparison (bg-BG)
     // This ensures Cyrillic characters come before Latin, as expected in Bulgarian locale
     return allProducts.sort((a, b) => 
@@ -162,15 +168,16 @@ export class PostgreStorage implements IStorage {
   }
 
   async getProductsCount(): Promise<number> {
-    const result = await db.select({ count: sql<number>`count(*)::int` }).from(products);
+    // Count only supplements (exclude medicines)
+    const result = await db.select({ count: sql<number>`count(*)::int` }).from(products).where(eq(products.isMedicine, 0));
     return Number(result[0]?.count) || 0;
   }
 
   async searchProducts(query: string): Promise<Product[]> {
     const normalizedQuery = query.toLowerCase();
     
-    // Get all products
-    const allProducts = await db.select().from(products);
+    // Get all products (excluding medicines)
+    const allProducts = await db.select().from(products).where(eq(products.isMedicine, 0));
     
     // Score and filter products using same logic as MemStorage
     const scoredProducts = allProducts.map((product: Product) => {

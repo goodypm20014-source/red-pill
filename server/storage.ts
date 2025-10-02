@@ -345,7 +345,15 @@ export class PostgreStorage implements IStorage {
       productId: image.productId,
       ocrText: image.ocrText,
       matchScore: image.matchScore,
-      imageUrl: image.imageUrl
+      imageUrl: image.imageUrl,
+      originalImageUrl: image.originalImageUrl,
+      width: image.width,
+      height: image.height,
+      sizeBytes: image.sizeBytes,
+      phash64: image.phash64,
+      hashMethod: image.hashMethod,
+      hashVersion: image.hashVersion,
+      qualityScore: image.qualityScore
     }).returning();
     return inserted[0];
   }

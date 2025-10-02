@@ -594,7 +594,7 @@ Be precise with the brand and product name. If you can't read it clearly, return
     const uploadedFilePath = req.file.path;
 
     try {
-      const { productId, ocrText } = req.body;
+      const { productId, ocrText, phash64 } = req.body;
       
       if (!productId || !ocrText) {
         return res.status(400).json({ error: 'Product ID and OCR text required' });
@@ -614,7 +614,7 @@ Be precise with the brand and product name. If you can't read it clearly, return
         ocrText
       );
 
-      // Save image metadata to database
+      // Save image metadata to database (with perceptual hash)
       const savedImage = await storage.saveProductImage({
         productId,
         ocrText,
@@ -624,7 +624,7 @@ Be precise with the brand and product name. If you can't read it clearly, return
         width: null,
         height: null,
         sizeBytes: null,
-        phash64: null,
+        phash64: phash64 || null, // Perceptual hash from frontend
         hashMethod: 'dhash64',
         hashVersion: 1,
         qualityScore: result.matchScore

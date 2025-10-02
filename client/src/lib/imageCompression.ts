@@ -3,6 +3,8 @@
  * Reduces file size while maintaining visual quality for OCR verification
  */
 
+import { computeDHash } from './perceptual-hash';
+
 export interface CompressionOptions {
   size?: number; // Square size (default 200x200)
   quality?: number; // 0-1
@@ -88,6 +90,9 @@ export async function uploadProductImage(
   imageUrl: string;
   message: string;
 }> {
+  // Compute perceptual hash BEFORE compression (more accurate on original image)
+  const imageHash = await computeDHash(imageFile);
+  
   // Compress to 200x200px square for verification
   const compressedFile = await compressImage(imageFile, {
     size: 200,
@@ -98,6 +103,7 @@ export async function uploadProductImage(
   formData.append('image', compressedFile);
   formData.append('productId', productId);
   formData.append('ocrText', ocrText);
+  formData.append('phash64', imageHash); // Send perceptual hash
 
   const response = await fetch('/api/images/upload', {
     method: 'POST',

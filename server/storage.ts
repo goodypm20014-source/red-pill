@@ -8,6 +8,7 @@ import { eq, ilike, or, sql } from "drizzle-orm";
 export interface IStorage {
   // Product methods
   getAllProducts(): Promise<Product[]>;
+  getAllProductsIncludingMedicines(): Promise<Product[]>; // For medicine detection only
   getProductsCount(): Promise<number>;
   searchProducts(query: string): Promise<Product[]>;
   getProductById(id: string): Promise<Product | undefined>;
@@ -55,6 +56,14 @@ export class MemStorage implements IStorage {
     // Filter out medicines (isMedicine = 1), only return supplements
     return Array.from(this.products.values())
       .filter(p => p.isMedicine === 0)
+      .sort((a, b) => 
+        a.name.localeCompare(b.name, 'bg-BG', { sensitivity: 'base' })
+      );
+  }
+
+  async getAllProductsIncludingMedicines(): Promise<Product[]> {
+    // Return ALL products including medicines (for medicine detection only)
+    return Array.from(this.products.values())
       .sort((a, b) => 
         a.name.localeCompare(b.name, 'bg-BG', { sensitivity: 'base' })
       );
@@ -162,6 +171,15 @@ export class PostgreStorage implements IStorage {
     const allProducts = await db.select().from(products).where(eq(products.isMedicine, 0));
     // Sort in JavaScript using locale-aware case-insensitive comparison (bg-BG)
     // This ensures Cyrillic characters come before Latin, as expected in Bulgarian locale
+    return allProducts.sort((a, b) => 
+      a.name.localeCompare(b.name, 'bg-BG', { sensitivity: 'base' })
+    );
+  }
+
+  async getAllProductsIncludingMedicines(): Promise<Product[]> {
+    // Return ALL products including medicines (for medicine detection only)
+    const allProducts = await db.select().from(products);
+    // Sort in JavaScript using locale-aware case-insensitive comparison (bg-BG)
     return allProducts.sort((a, b) => 
       a.name.localeCompare(b.name, 'bg-BG', { sensitivity: 'base' })
     );

@@ -75,8 +75,8 @@ export default function Home() {
       // Check if detected product is a medicine
       if (visionResult.isMedicine) {
         toast({
-          title: "Лекарствен продукт",
-          description: visionResult.message || "Не предлагаме информация за лекарствени продукти. Моля, консултирайте се с лекар или фармацевт.",
+          title: "Лекарство!",
+          description: "Не предлагаме информация за лекарствени продукти.",
           variant: "destructive",
         });
         setScanState("idle");
@@ -253,6 +253,17 @@ export default function Home() {
       if (products && products.length > 0) {
         // Found in database! Use first result
         const product = products[0];
+        
+        // Check if the found product is a medicine
+        if (product.isMedicine === 1) {
+          toast({
+            title: "Лекарство!",
+            description: "Не предлагаме информация за лекарствени продукти.",
+            variant: "destructive",
+          });
+          setScanState("idle");
+          return;
+        }
         
         setScanResult({
           productName: product.name,

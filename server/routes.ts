@@ -316,8 +316,8 @@ Be precise with the brand and product name. If you can't read it clearly, return
 
       console.log(`✅ Gemini Vision identified: ${visionData.name}`);
 
-      // Search for EXACT match (normalize special characters to avoid misses)
-      const allProducts = await storage.getAllProducts();
+      // Search for EXACT match (including medicines to show "Medicine!" message)
+      const allProducts = await storage.getAllProductsIncludingMedicines();
       const normalizeForMatch = (str: string) => 
         str.toLowerCase()
           .replace(/[®™©℠]/g, '') // Remove trademark symbols
@@ -331,6 +331,18 @@ Be precise with the brand and product name. If you can't read it clearly, return
       
       if (exactMatch) {
         console.log(`✅ Found exact match in database: ${exactMatch.name}`);
+        
+        // Check if the found product is a medicine
+        if (exactMatch.isMedicine === 1) {
+          console.log('❌ Medicine found in database - we do not provide information for medicines');
+          return res.json({
+            found: false,
+            isMedicine: true,
+            productName: exactMatch.name,
+            message: 'Лекарство! Не предлагаме информация за лекарствени продукти.'
+          });
+        }
+        
         let analysis = await storage.getAnalysisResult(exactMatch.id);
         
         if (!analysis) {

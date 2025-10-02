@@ -28,10 +28,16 @@ PostgreSQL with Drizzle ORM is used for data storage, defining typed schemas for
 External findings and vision-identified products are automatically saved to PostgreSQL, creating a self-enriching database.
 
 **Product Database (Oct 2025):**
-- **Total Products**: 53 (deduplicated from 58)
+- **Total Products**: 53 total (1 medicine + 52 supplements)
+- **Medicine Filtering**: Application ONLY provides information for dietary supplements, not pharmaceutical medicines
+  - `isMedicine` field: 0 = supplement, 1 = medicine
+  - Storage layer filters medicines from getAllProducts(), searchProducts(), getProductsCount()
+  - getAllProductsIncludingMedicines() used ONLY for medicine detection in Vision API
+  - When medicine detected: Shows "Лекарство!" message, no information/analysis provided
+  - Detection points: Gemini Vision recognition, AI checkIfMedicine() before adding products, manual search
 - **createdAt Timestamp**: All products now track creation time with automatic `defaultNow()` generation
 - **Alphabetical Sorting**: Products sorted using bg-BG locale-aware, case-insensitive comparison
-  - Cyrillic characters appear BEFORE Latin (e.g., "Есенциале Макс" before "ALIN Глухарче")
+  - Cyrillic characters appear BEFORE Latin (e.g., "ALIN Глухарче" before "Ashwagandha")
   - Case-insensitive ordering (e.g., "bioherba" properly sorted with "BioTech")
   - Implementation: JavaScript `localeCompare('bg-BG', { sensitivity: 'base' })` in both MemStorage and PostgreStorage
 - **Duplicate Prevention**: SQL-based deduplication completed, removed 5 duplicate entries with FK constraint awareness

@@ -45,6 +45,17 @@ export const analysisResults = pgTable("analysis_results", {
   valueForMoneyReasoning: text("value_for_money_reasoning").notNull().default(""),
   overallRating: real("overall_rating").notNull(),
   alternatives: jsonb("alternatives").$type<string[]>().notNull(),
+  
+  // Extended narrative sections (nullable for backward compatibility)
+  composition: text("composition"), // Detailed ingredient breakdown with exact amounts and helper ingredients
+  dosage: text("dosage"), // Dosage guidance (timing, frequency, servings per container)
+  efficacy: text("efficacy"), // Scientific evidence, supported effects, contradictions in research
+  advantages: text("advantages"), // Key benefits and why this formulation works
+  disadvantages: text("disadvantages"), // Limitations, missing ingredients, long-term risks
+  absorption: text("absorption"), // Bioavailability, form efficiency, synergistic combinations
+  contraindicationsDetailed: text("contraindications_detailed"), // Detailed safety info, side effects, drug interactions
+  usageRecommendations: text("usage_recommendations"), // Guidance for beginners/advanced, stacks, cycling
+  summary: text("summary"), // Overall summary with pros/cons and rating explanation
 });
 
 export const insertAnalysisResultSchema = createInsertSchema(analysisResults).omit({ id: true });

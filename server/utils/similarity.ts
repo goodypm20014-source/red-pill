@@ -159,10 +159,11 @@ export function calculateCompositionSimilarity(composition1: string, composition
  * Logic:
  * - If names are very different (<threshold) → NOT duplicate
  * - If composition is missing/empty → Fallback to name-only comparison (for legacy data)
+ * - If names are EXTREMELY similar (≥0.95) → Duplicate (multilingual composition fallback)
  * - If names are similar (>=threshold) but composition is very different (<0.85) → NOT duplicate
  * - If names are similar AND composition is highly similar (>=0.92) → Definite duplicate
  * 
- * STRICT THRESHOLDS (0.92) to prevent false positives in production
+ * MULTILINGUAL FIX: Names matching ≥95% override composition conflicts ("Ginger" vs "Ingwer")
  */
 export function isDuplicateProduct(
   name1: string, 
@@ -187,6 +188,12 @@ export function isDuplicateProduct(
   
   // Names are similar, check composition
   const compositionSimilarity = calculateCompositionSimilarity(composition1, composition2);
+  
+  // MULTILINGUAL FALLBACK: If names match EXTREMELY well (≥95%), treat as duplicate 
+  // even if compositions conflict (handles "Ginger" vs "Ingwer", "Collagen" vs "Kollagen")
+  if (nameSimilarity >= 0.95) {
+    return { isDuplicate: true, nameSimilarity, compositionSimilarity };
+  }
   
   // Similar names but very different composition → different products (e.g., Vitamin C 500mg vs 1000mg)
   if (compositionSimilarity < 0.85) {

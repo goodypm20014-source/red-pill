@@ -1421,7 +1421,15 @@ async function generateProductAnalysis(product: any): Promise<any> {
 Върни САМО JSON обект без допълнителен текст.`;
 
     const result = await model.generateContent(prompt);
-    const responseText = result.response.text();
+    let responseText = result.response.text();
+    
+    // Sanitize JSON response (Gemini sometimes wraps in markdown or has trailing commas)
+    responseText = responseText
+      .replace(/```json\s*/g, '')  // Remove ```json
+      .replace(/```\s*/g, '')       // Remove ```
+      .replace(/,(\s*[}\]])/g, '$1') // Remove trailing commas
+      .trim();
+    
     const aiResponse = JSON.parse(responseText);
 
     // Calculate weighted overall rating

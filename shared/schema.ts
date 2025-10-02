@@ -13,6 +13,7 @@ export const products = pgTable("products", {
   searchTerms: jsonb("search_terms").$type<string[]>().notNull(),
   bestImageId: varchar("best_image_id"), // FK to product_images (optional)
   imagesCount: integer("images_count").notNull().default(0), // Denormalized counter for crowd-sourcing progress
+  isMedicine: integer("is_medicine").notNull().default(0), // 0 = supplement, 1 = medicine (we don't provide info for medicines)
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 

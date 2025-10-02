@@ -2,6 +2,7 @@ import { type Product, type AnalysisResult, type ProductImage, products, analysi
 import * as fs from 'fs';
 import * as path from 'path';
 import { fuzzyMatch, generateSearchVariations } from './utils/transliteration';
+import { calculateCombinedSimilarity } from './utils/similarity';
 import { db } from "./db";
 import { eq, ilike, or, sql } from "drizzle-orm";
 
@@ -13,6 +14,7 @@ export interface IStorage {
   searchProducts(query: string): Promise<Product[]>;
   getProductById(id: string): Promise<Product | undefined>;
   addProduct(product: Product): Promise<Product>;
+  findSimilarProducts(productName: string, threshold?: number): Promise<Array<{ product: Product; similarity: number }>>;
   
   // Analysis methods
   saveAnalysisResult(result: AnalysisResult): Promise<AnalysisResult>;
@@ -124,6 +126,22 @@ export class MemStorage implements IStorage {
   async addProduct(product: Product): Promise<Product> {
     this.products.set(product.id, product);
     return product;
+  }
+
+  async findSimilarProducts(productName: string, threshold = 0.75): Promise<Array<{ product: Product; similarity: number }>> {
+    const allProducts = Array.from(this.products.values()).filter(p => p.isMedicine === 0);
+    const similarProducts: Array<{ product: Product; similarity: number }> = [];
+
+    for (const product of allProducts) {
+      const similarity = calculateCombinedSimilarity(productName, product.name);
+      
+      // Include all products above threshold (including exact matches with similarity = 1.0)
+      if (similarity >= threshold) {
+        similarProducts.push({ product, similarity });
+      }
+    }
+
+    return similarProducts.sort((a, b) => b.similarity - a.similarity);
   }
 
   async saveAnalysisResult(result: AnalysisResult): Promise<AnalysisResult> {
@@ -240,6 +258,23 @@ export class PostgreStorage implements IStorage {
   async addProduct(product: Product): Promise<Product> {
     const result = await db.insert(products).values(product).returning();
     return result[0];
+  }
+
+  async findSimilarProducts(productName: string, threshold = 0.75): Promise<Array<{ product: Product; similarity: number }>> {
+    // Get all products (excluding medicines)
+    const allProducts = await db.select().from(products).where(eq(products.isMedicine, 0));
+    const similarProducts: Array<{ product: Product; similarity: number }> = [];
+
+    for (const product of allProducts) {
+      const similarity = calculateCombinedSimilarity(productName, product.name);
+      
+      // Include all products above threshold (including exact matches with similarity = 1.0)
+      if (similarity >= threshold) {
+        similarProducts.push({ product, similarity });
+      }
+    }
+
+    return similarProducts.sort((a, b) => b.similarity - a.similarity);
   }
 
   async saveAnalysisResult(result: AnalysisResult): Promise<AnalysisResult> {

@@ -120,6 +120,38 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Find similar products (potential duplicates)
+  app.get('/api/products/duplicates', async (req, res) => {
+    try {
+      console.log('🔍 Duplicates endpoint called with query:', req.query);
+      const name = req.query.name as string;
+      
+      // Sanitize threshold parameter - fallback to default if invalid
+      let threshold = 0.75; // default
+      if (req.query.threshold) {
+        const parsedThreshold = parseFloat(req.query.threshold as string);
+        if (!isNaN(parsedThreshold) && parsedThreshold >= 0 && parsedThreshold <= 1) {
+          threshold = parsedThreshold;
+        } else {
+          console.log(`⚠️ Invalid threshold "${req.query.threshold}", using default 0.75`);
+        }
+      }
+      
+      if (!name) {
+        console.log('❌ No name parameter provided');
+        return res.status(400).json({ error: 'Product name parameter required' });
+      }
+      
+      console.log(`🔍 Searching for products similar to "${name}" (threshold: ${threshold})`);
+      const similarProducts = await storage.findSimilarProducts(name, threshold);
+      console.log(`✅ Found ${similarProducts.length} similar products`);
+      res.json(similarProducts);
+    } catch (error) {
+      console.error('Error finding similar products:', error);
+      res.status(500).json({ error: 'Failed to find similar products' });
+    }
+  });
+
   // Get product by ID with analysis
   app.get('/api/products/:id', async (req, res) => {
     try {
@@ -167,6 +199,27 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const existing = await storage.getProductById(product.id);
       if (existing) {
         return res.status(409).json({ error: 'Product already exists', product: existing });
+      }
+      
+      // Check for similar products (potential duplicates)
+      const similarProducts = await storage.findSimilarProducts(product.name, 0.80);
+      if (similarProducts.length > 0) {
+        console.log(`⚠️ Found ${similarProducts.length} similar product(s) to "${product.name}":`);
+        similarProducts.forEach(({ product: p, similarity }) => {
+          console.log(`  - "${p.name}" (${Math.round(similarity * 100)}% similarity)`);
+        });
+        
+        // Return warning but still allow adding
+        const newProduct = await storage.addProduct(product);
+        return res.status(201).json({
+          ...newProduct,
+          warning: 'Подобни продукти намерени',
+          similarProducts: similarProducts.map(({ product: p, similarity }) => ({
+            id: p.id,
+            name: p.name,
+            similarity: Math.round(similarity * 100)
+          }))
+        });
       }
       
       const newProduct = await storage.addProduct(product);

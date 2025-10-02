@@ -2,7 +2,7 @@ import { type Product, type AnalysisResult, type ProductImage, products, analysi
 import * as fs from 'fs';
 import * as path from 'path';
 import { fuzzyMatch, generateSearchVariations } from './utils/transliteration';
-import { calculateCombinedSimilarity } from './utils/similarity';
+import { calculateCombinedSimilarity, isDuplicateProduct } from './utils/similarity';
 import { db } from "./db";
 import { eq, ilike, or, sql } from "drizzle-orm";
 
@@ -14,7 +14,11 @@ export interface IStorage {
   searchProducts(query: string): Promise<Product[]>;
   getProductById(id: string): Promise<Product | undefined>;
   addProduct(product: Product): Promise<Product>;
-  findSimilarProducts(productName: string, threshold?: number): Promise<Array<{ product: Product; similarity: number }>>;
+  findSimilarProducts(
+    productName: string, 
+    threshold?: number,
+    productComposition?: string
+  ): Promise<Array<{ product: Product; nameSimilarity: number; compositionSimilarity?: number }>>;
   
   // Analysis methods
   saveAnalysisResult(result: AnalysisResult): Promise<AnalysisResult>;
@@ -128,20 +132,44 @@ export class MemStorage implements IStorage {
     return product;
   }
 
-  async findSimilarProducts(productName: string, threshold = 0.75): Promise<Array<{ product: Product; similarity: number }>> {
+  async findSimilarProducts(
+    productName: string, 
+    threshold = 0.75,
+    productComposition?: string
+  ): Promise<Array<{ product: Product; nameSimilarity: number; compositionSimilarity?: number }>> {
     const allProducts = Array.from(this.products.values()).filter(p => p.isMedicine === 0);
-    const similarProducts: Array<{ product: Product; similarity: number }> = [];
+    const similarProducts: Array<{ product: Product; nameSimilarity: number; compositionSimilarity?: number }> = [];
 
     for (const product of allProducts) {
-      const similarity = calculateCombinedSimilarity(productName, product.name);
-      
-      // Include all products above threshold (including exact matches with similarity = 1.0)
-      if (similarity >= threshold) {
-        similarProducts.push({ product, similarity });
+      if (productComposition) {
+        // Use composition-aware duplicate detection
+        const result = isDuplicateProduct(
+          productName,
+          productComposition,
+          product.name,
+          product.composition,
+          threshold
+        );
+        
+        // Only include if it's actually a duplicate (name + composition match)
+        if (result.isDuplicate) {
+          similarProducts.push({ 
+            product, 
+            nameSimilarity: result.nameSimilarity,
+            compositionSimilarity: result.compositionSimilarity 
+          });
+        }
+      } else {
+        // Fallback to name-only comparison (for /api/products/duplicates?name=XXX queries)
+        const nameSimilarity = calculateCombinedSimilarity(productName, product.name);
+        
+        if (nameSimilarity >= threshold) {
+          similarProducts.push({ product, nameSimilarity });
+        }
       }
     }
 
-    return similarProducts.sort((a, b) => b.similarity - a.similarity);
+    return similarProducts.sort((a, b) => b.nameSimilarity - a.nameSimilarity);
   }
 
   async saveAnalysisResult(result: AnalysisResult): Promise<AnalysisResult> {
@@ -260,21 +288,45 @@ export class PostgreStorage implements IStorage {
     return result[0];
   }
 
-  async findSimilarProducts(productName: string, threshold = 0.75): Promise<Array<{ product: Product; similarity: number }>> {
+  async findSimilarProducts(
+    productName: string, 
+    threshold = 0.75,
+    productComposition?: string
+  ): Promise<Array<{ product: Product; nameSimilarity: number; compositionSimilarity?: number }>> {
     // Get all products (excluding medicines)
     const allProducts = await db.select().from(products).where(eq(products.isMedicine, 0));
-    const similarProducts: Array<{ product: Product; similarity: number }> = [];
+    const similarProducts: Array<{ product: Product; nameSimilarity: number; compositionSimilarity?: number }> = [];
 
     for (const product of allProducts) {
-      const similarity = calculateCombinedSimilarity(productName, product.name);
-      
-      // Include all products above threshold (including exact matches with similarity = 1.0)
-      if (similarity >= threshold) {
-        similarProducts.push({ product, similarity });
+      if (productComposition) {
+        // Use composition-aware duplicate detection
+        const result = isDuplicateProduct(
+          productName,
+          productComposition,
+          product.name,
+          product.composition,
+          threshold
+        );
+        
+        // Only include if it's actually a duplicate (name + composition match)
+        if (result.isDuplicate) {
+          similarProducts.push({ 
+            product, 
+            nameSimilarity: result.nameSimilarity,
+            compositionSimilarity: result.compositionSimilarity 
+          });
+        }
+      } else {
+        // Fallback to name-only comparison (for /api/products/duplicates?name=XXX queries)
+        const nameSimilarity = calculateCombinedSimilarity(productName, product.name);
+        
+        if (nameSimilarity >= threshold) {
+          similarProducts.push({ product, nameSimilarity });
+        }
       }
     }
 
-    return similarProducts.sort((a, b) => b.similarity - a.similarity);
+    return similarProducts.sort((a, b) => b.nameSimilarity - a.nameSimilarity);
   }
 
   async saveAnalysisResult(result: AnalysisResult): Promise<AnalysisResult> {

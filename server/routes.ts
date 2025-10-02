@@ -201,12 +201,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(409).json({ error: 'Product already exists', product: existing });
       }
       
-      // Check for similar products (potential duplicates)
-      const similarProducts = await storage.findSimilarProducts(product.name, 0.80);
+      // Check for similar products (potential duplicates) - includes composition comparison
+      const similarProducts = await storage.findSimilarProducts(product.name, 0.80, product.composition);
       if (similarProducts.length > 0) {
         console.log(`⚠️ Found ${similarProducts.length} similar product(s) to "${product.name}":`);
-        similarProducts.forEach(({ product: p, similarity }) => {
-          console.log(`  - "${p.name}" (${Math.round(similarity * 100)}% similarity)`);
+        similarProducts.forEach(({ product: p, nameSimilarity, compositionSimilarity }) => {
+          const namePercent = Math.round(nameSimilarity * 100);
+          const compPercent = compositionSimilarity ? Math.round(compositionSimilarity * 100) : 'N/A';
+          console.log(`  - "${p.name}" (name: ${namePercent}%, composition: ${compPercent}%)`);
         });
         
         // Return warning but still allow adding
@@ -214,10 +216,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(201).json({
           ...newProduct,
           warning: 'Подобни продукти намерени',
-          similarProducts: similarProducts.map(({ product: p, similarity }) => ({
+          similarProducts: similarProducts.map(({ product: p, nameSimilarity, compositionSimilarity }) => ({
             id: p.id,
             name: p.name,
-            similarity: Math.round(similarity * 100)
+            nameSimilarity: Math.round(nameSimilarity * 100),
+            compositionSimilarity: compositionSimilarity ? Math.round(compositionSimilarity * 100) : undefined
           }))
         });
       }

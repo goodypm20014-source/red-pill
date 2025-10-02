@@ -1190,307 +1190,241 @@ async function checkIfMedicine(productName: string, composition: string): Promis
   }
 }
 
-// AI-powered product analysis function
+// AI-powered product analysis function (using Gemini 2.5 Flash)
 async function generateProductAnalysis(product: any): Promise<any> {
-  // This is a rule-based AI system that evaluates products
-  // In production, this could use a more sophisticated ML model
-  
+  try {
+    console.log('🤖 Generating AI-powered analysis for:', product.name);
+    
+    // Dynamic import of Google Gemini
+    const { GoogleGenerativeAI } = await import('@google/generative-ai');
+    const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || '');
+    const model = genAI.getGenerativeModel({ 
+      model: "gemini-2.5-flash",
+      generationConfig: {
+        responseMimeType: "application/json"
+      }
+    });
+
+    const prompt = `Анализирай следната хранителна добавка и предостави задълбочен експертен анализ на БЪЛГАРСКИ език.
+
+ПРОДУКТ:
+Име: ${product.name}
+Дозировка/Форма: ${product.dosage}
+Състав: ${product.composition}
+Цена: ${product.price} лв
+
+ВАЖНО: Отговорът трябва да бъде в JSON формат със следната структура:
+
+{
+  "scores": {
+    "activeIngredientsScore": <число 0-100>,
+    "therapeuticDoseScore": <число 0-100>,
+    "contraindicationsScore": <число 0-100>,
+    "synergyScore": <число 0-100>,
+    "formEfficiencyScore": <число 0-100>,
+    "scientificEvidenceScore": <число 0-100>,
+    "manufacturerQualityScore": <число 0-100>,
+    "drugInteractionsScore": <число 0-100>,
+    "valueForMoneyScore": <число 0-100>
+  },
+  "reasoning": {
+    "activeIngredientsReasoning": "<кратко обяснение 2-3 изречения>",
+    "therapeuticDoseReasoning": "<кратко обяснение 2-3 изречения>",
+    "contraindicationsReasoning": "<кратко обяснение 2-3 изречения>",
+    "synergyReasoning": "<кратко обяснение 2-3 изречения>",
+    "formEfficiencyReasoning": "<кратко обяснение 2-3 изречения>",
+    "scientificEvidenceReasoning": "<кратко обяснение 2-3 изречения>",
+    "manufacturerQualityReasoning": "<кратко обяснение 2-3 изречения>",
+    "drugInteractionsReasoning": "<кратко обяснение 2-3 изречения>",
+    "valueForMoneyReasoning": "<кратко обяснение 2-3 изречения>"
+  },
+  "narratives": {
+    "composition": "<Детайлно разпределение на съставките с точни количества, основни и помощни съставки. 3-5 абзаца.>",
+    "dosage": "<Препоръчителна доза, разфасовка, време на приемане (преди/по време/след тренировка). 2-4 абзаца.>",
+    "efficacy": "<Научна база, подкрепени ефекти, противоречия в изследванията. 4-6 абзаца с конкретни проучвания.>",
+    "advantages": "<Ключови предимства на формулата, защо работи, кога е подходяща. 2-4 абзаца.>",
+    "disadvantages": "<Ограничения, липсващи съставки, рискове при дългосрочна употреба. 2-4 абзаца.>",
+    "absorption": "<Усвояемост, форма на съставките, синергични комбинации, какво липсва за оптимален ефект. 2-4 абзаца.>",
+    "contraindicationsDetailed": "<Подробни противопоказания, странични ефекти, кога да НЕ се използва, взаимодействия с лекарства. 3-5 абзаца.>",
+    "usageRecommendations": "<Препоръки за начинаещи и напреднали, стакове (комбинации с други добавки), циклична употреба. 3-5 абзаца.>",
+    "summary": "<Обобщение с рейтинг (X/10), силни страни (3-5 точки), слаби страни (3-5 точки), заключение за кого е подходящ продукта. 3-4 абзаца.>"
+  }
+}
+
+КРИТЕРИИ ЗА ОЦЕНКА:
+
+1. **Активни съставки** (0-100): Качество и ефикасност на основните компоненти
+   - 80-100: Премиум съставки (колаген, омега-3, CoQ10, стандартизирани екстракти)
+   - 60-79: Добри съставки (витамини, минерали, качествени екстракти)
+   - 40-59: Базови съставки
+   - 0-39: Неефективни или неясни съставки
+
+2. **Терапевтична доза** (0-100): Достатъчност на дозировката
+   - 80-100: Точни дозировки, стандартизирани екстракти с %
+   - 60-79: Добри дозировки, но липсва детайл
+   - 40-59: Неясни дозировки
+   - 0-39: Недостатъчни дозировки
+
+3. **Противопоказания** (0-100): Безопасност (по-високо = по-безопасно)
+   - 80-100: Много безопасен, натурални съставки
+   - 60-79: Общо безопасен
+   - 40-59: Умерени рискове
+   - 0-39: Високи рискове
+
+4. **Синергия** (0-100): Взаимодействие между съставките
+   - 80-100: Отлична синергия (напр. витамин C + колаген)
+   - 60-79: Добра синергия
+   - 40-59: Базова синергия
+   - 0-39: Без синергия
+
+5. **Форма ефективност** (0-100): Биодостъпност
+   - 80-100: Течна форма, липозомална форма
+   - 70-79: Капсули
+   - 60-69: Таблетки
+   - 40-59: Прахове
+   - 0-39: Лоша форма
+
+6. **Научна обоснованост** (50-100): Изследвания
+   - 80-100: Много научни доказателства
+   - 60-79: Добри доказателства
+   - 50-59: Базови доказателства
+
+7. **Качество производител** (60-100): Стандарти
+   - 80-100: GMP, HACCP, ISO сертификати
+   - 70-79: Фармацевтична компания
+   - 60-69: Стандартен производител
+
+8. **Лекарствени взаимодействия** (60-100): Риск (по-високо = по-безопасно)
+   - 80-100: Много нисък риск
+   - 70-79: Нисък риск
+   - 60-69: Умерен риск
+
+9. **Съотношение цена-качество** (45-85):
+   - 75-85: Отлично
+   - 60-74: Добро
+   - 45-59: Средно
+
+СТИЛ НА ПИСАНЕ:
+- Професионален медицински тон
+- Конкретни факти и цифри
+- Балансирано представяне (плюсове И минуси)
+- Препоръки за консултация с лекар където е уместно
+- Примери от научни изследвания (ако са известни)
+
+Върни САМО JSON обект без допълнителен текст.`;
+
+    const result = await model.generateContent(prompt);
+    const responseText = result.response.text();
+    const aiResponse = JSON.parse(responseText);
+
+    // Calculate weighted overall rating
+    const scores = aiResponse.scores;
+    const overallRating = Math.round(
+      (scores.activeIngredientsScore * 0.20 +
+       scores.therapeuticDoseScore * 0.15 +
+       scores.contraindicationsScore * 0.15 +
+       scores.synergyScore * 0.10 +
+       scores.formEfficiencyScore * 0.05 +
+       scores.scientificEvidenceScore * 0.15 +
+       scores.manufacturerQualityScore * 0.10 +
+       scores.drugInteractionsScore * 0.05 +
+       scores.valueForMoneyScore * 0.05)
+    );
+
+    // Generate alternatives (products with similar ingredients)
+    const allProducts = await storage.getAllProducts();
+    const alternatives = allProducts
+      .filter(p => p.id !== product.id)
+      .filter(p => {
+        const baseIngredient = extractBaseIngredient(product.composition);
+        return p.composition.toLowerCase().includes(baseIngredient.toLowerCase());
+      })
+      .slice(0, 3)
+      .map(p => p.id);
+
+    // Construct final analysis object
+    const analysis = {
+      id: `analysis_${Date.now()}`,
+      productId: product.id,
+      activeIngredientsScore: scores.activeIngredientsScore,
+      activeIngredientsReasoning: aiResponse.reasoning.activeIngredientsReasoning,
+      therapeuticDoseScore: scores.therapeuticDoseScore,
+      therapeuticDoseReasoning: aiResponse.reasoning.therapeuticDoseReasoning,
+      contraindicationsScore: scores.contraindicationsScore,
+      contraindicationsReasoning: aiResponse.reasoning.contraindicationsReasoning,
+      synergyScore: scores.synergyScore,
+      synergyReasoning: aiResponse.reasoning.synergyReasoning,
+      formEfficiencyScore: scores.formEfficiencyScore,
+      formEfficiencyReasoning: aiResponse.reasoning.formEfficiencyReasoning,
+      scientificEvidenceScore: scores.scientificEvidenceScore,
+      scientificEvidenceReasoning: aiResponse.reasoning.scientificEvidenceReasoning,
+      manufacturerQualityScore: scores.manufacturerQualityScore,
+      manufacturerQualityReasoning: aiResponse.reasoning.manufacturerQualityReasoning,
+      drugInteractionsScore: scores.drugInteractionsScore,
+      drugInteractionsReasoning: aiResponse.reasoning.drugInteractionsReasoning,
+      valueForMoneyScore: scores.valueForMoneyScore,
+      valueForMoneyReasoning: aiResponse.reasoning.valueForMoneyReasoning,
+      overallRating,
+      alternatives,
+      
+      // Extended narrative sections
+      composition: aiResponse.narratives.composition,
+      dosage: aiResponse.narratives.dosage,
+      efficacy: aiResponse.narratives.efficacy,
+      advantages: aiResponse.narratives.advantages,
+      disadvantages: aiResponse.narratives.disadvantages,
+      absorption: aiResponse.narratives.absorption,
+      contraindicationsDetailed: aiResponse.narratives.contraindicationsDetailed,
+      usageRecommendations: aiResponse.narratives.usageRecommendations,
+      summary: aiResponse.narratives.summary,
+    };
+
+    return analysis;
+    
+  } catch (error) {
+    console.error('❌ Error generating AI analysis:', error);
+    // Fallback to basic analysis on error
+    return generateFallbackAnalysis(product);
+  }
+}
+
+// Fallback analysis if AI fails
+function generateFallbackAnalysis(product: any): any {
   const analysis = {
     id: `analysis_${Date.now()}`,
     productId: product.id,
-    activeIngredientsScore: 0,
-    activeIngredientsReasoning: '',
-    therapeuticDoseScore: 0,
-    therapeuticDoseReasoning: '',
-    contraindicationsScore: 0,
-    contraindicationsReasoning: '',
-    synergyScore: 0,
-    synergyReasoning: '',
-    formEfficiencyScore: 0,
-    formEfficiencyReasoning: '',
-    scientificEvidenceScore: 0,
-    scientificEvidenceReasoning: '',
-    manufacturerQualityScore: 0,
-    manufacturerQualityReasoning: '',
-    drugInteractionsScore: 0,
-    drugInteractionsReasoning: '',
-    valueForMoneyScore: 0,
-    valueForMoneyReasoning: '',
-    overallRating: 0,
-    alternatives: [] as string[]
+    activeIngredientsScore: 70,
+    activeIngredientsReasoning: 'Съдържа основни активни съставки.',
+    therapeuticDoseScore: 65,
+    therapeuticDoseReasoning: 'Дозировката е в приемлив диапазон.',
+    contraindicationsScore: 80,
+    contraindicationsReasoning: 'Общо добра поносимост, консултирайте лекар при хронични заболявания.',
+    synergyScore: 60,
+    synergyReasoning: 'Основни съставки без изразена синергия.',
+    formEfficiencyScore: 70,
+    formEfficiencyReasoning: 'Стандартна форма с добра биодостъпност.',
+    scientificEvidenceScore: 60,
+    scientificEvidenceReasoning: 'Липсва подробна информация за научна обоснованост.',
+    manufacturerQualityScore: 65,
+    manufacturerQualityReasoning: 'Стандартно качество на производство.',
+    drugInteractionsScore: 75,
+    drugInteractionsReasoning: 'Умерен риск от взаимодействия, консултирайте лекар.',
+    valueForMoneyScore: 60,
+    valueForMoneyReasoning: 'Средно съотношение цена-качество.',
+    overallRating: 68,
+    alternatives: [] as string[],
+    
+    // Minimal narratives for fallback
+    composition: 'Информацията за детайлен състав е ограничена.',
+    dosage: 'Следвайте указанията на етикета.',
+    efficacy: 'Консултирайте се с лекар за очаквани ефекти.',
+    advantages: 'Стандартен продукт в категорията си.',
+    disadvantages: 'Липсва детайлна информация за ограничения.',
+    absorption: 'Стандартна усвояемост за избраната форма.',
+    contraindicationsDetailed: 'Консултирайте лекар преди употреба при заболявания или бременност.',
+    usageRecommendations: 'Следвайте указанията на производителя.',
+    summary: 'Базов продукт. Препоръчваме консултация със специалист.',
   };
-
-  // 1. Active Ingredients Score (0-100)
-  const composition = product.composition.toLowerCase();
-  let ingredientScore = 50;
-  const reasonParts: string[] = [];
-  
-  // Check for high-value ingredients
-  const premiumIngredients = ['collagen', 'колаген', 'omega', 'омега', 'coq10', 'коензим'];
-  const hasPremium = premiumIngredients.some(ing => composition.includes(ing));
-  if (hasPremium) {
-    ingredientScore += 20;
-    reasonParts.push('Съдържа ценни активни съставки като колаген, омега-3 или коензим Q10');
-  }
-  
-  // Check for vitamins
-  if (/vitamin|витамин/.test(composition)) {
-    ingredientScore += 10;
-    reasonParts.push('Включва витамини за допълнителна полза');
-  }
-  
-  // Check for minerals
-  if (/zinc|цинк|selenium|селен|magnesium|магнезий/.test(composition)) {
-    ingredientScore += 10;
-    reasonParts.push('Съдържа важни минерали');
-  }
-  
-  analysis.activeIngredientsScore = Math.min(100, ingredientScore);
-  analysis.activeIngredientsReasoning = reasonParts.length > 0 
-    ? reasonParts.join('. ') + '.'
-    : 'Съдържа основни активни съставки без значителни премиум добавки.';
-
-  // 2. Therapeutic Dose Score (0-100)
-  let doseScore = 60;
-  const doseReasonParts: string[] = [];
-  
-  // Check for specific dosage amounts
-  if (/\d+\s*(?:mg|mcg|g|iu)/i.test(product.composition)) {
-    doseScore += 20;
-    doseReasonParts.push('Посочени са точни дозировки на съставките');
-  }
-  
-  // Check for standardized extracts
-  if (/\d+%/.test(product.composition)) {
-    doseScore += 15;
-    doseReasonParts.push('Използват се стандартизирани екстракти с гарантирано съдържание');
-  }
-  
-  analysis.therapeuticDoseScore = Math.min(100, doseScore);
-  analysis.therapeuticDoseReasoning = doseReasonParts.length > 0
-    ? doseReasonParts.join('. ') + '.'
-    : 'Дозировките са в приемлив диапазон, но липсва детайлна информация.';
-
-  // 3. Contraindications Score (0-100) - higher is safer
-  let safetyScore = 80;
-  const safetyReasonParts: string[] = [];
-  
-  // Natural ingredients are generally safer
-  if (/organic|органичен|natural|природен/.test(composition)) {
-    safetyScore += 10;
-    safetyReasonParts.push('Съдържа натурални или органични съставки с по-малък риск');
-  }
-  
-  analysis.contraindicationsScore = Math.min(100, safetyScore);
-  analysis.contraindicationsReasoning = safetyReasonParts.length > 0
-    ? safetyReasonParts.join('. ') + '. Консултирайте лекар при хронични заболявания или бременност.'
-    : 'Общо добра поносимост, но винаги консултирайте лекар при хронични заболявания или бременност.';
-
-  // 4. Synergy Score (0-100)
-  let synergyScore = 50;
-  const synergyReasonParts: string[] = [];
-  
-  // Multiple complementary ingredients increase synergy
-  const ingredientCount = (composition.match(/,/g) || []).length + 1;
-  if (ingredientCount >= 3) {
-    synergyScore += 20;
-    synergyReasonParts.push(`Съдържа ${ingredientCount} взаимно допълващи се съставки`);
-  }
-  if (ingredientCount >= 5) {
-    synergyScore += 10;
-  }
-  
-  // Check for known synergies
-  if (composition.includes('vitamin c') && composition.includes('collagen')) {
-    synergyScore += 15;
-    synergyReasonParts.push('Витамин C подпомага усвояването на колагена');
-  }
-  
-  analysis.synergyScore = Math.min(100, synergyScore);
-  analysis.synergyReasoning = synergyReasonParts.length > 0
-    ? synergyReasonParts.join('. ') + '.'
-    : 'Основни съставки без изразена синергия между тях.';
-
-  // 5. Form Efficiency Score (0-100)
-  let formScore = 70;
-  const formReasonParts: string[] = [];
-  
-  const dosage = product.dosage.toLowerCase();
-  
-  // Liquid forms are generally more bioavailable
-  if (/liquid|течен|флакон/i.test(dosage)) {
-    formScore += 15;
-    formReasonParts.push('Течната форма осигурява по-бързо и пълно усвояване');
-  }
-  
-  // Capsules are convenient
-  if (/капсул/i.test(dosage)) {
-    formScore += 10;
-    formReasonParts.push('Капсулите са удобни за прием и добре се усвояват');
-  }
-  
-  if (/таблетк/i.test(dosage)) {
-    formReasonParts.push('Таблетките са удобна и стандартна форма за прием');
-  }
-  
-  analysis.formEfficiencyScore = Math.min(100, formScore);
-  analysis.formEfficiencyReasoning = formReasonParts.length > 0
-    ? formReasonParts.join('. ') + '.'
-    : 'Стандартна форма на продукта с добра биодостъпност.';
-
-  // 6. Scientific Evidence Score (0-100)
-  let scienceScore = 50;
-  const scienceReasonParts: string[] = [];
-  
-  // Check for standardized extracts and specific concentrations
-  if (/\d+%/.test(composition)) {
-    scienceScore += 20;
-    scienceReasonParts.push('Използва стандартизирани екстракти с гарантирано съдържание');
-  }
-  
-  // Check for well-researched ingredients
-  const researchedIngredients = ['coq10', 'коензим', 'silymarin', 'силимарин', 'curcumin', 'куркумин', 'resveratrol', 'ресвератрол'];
-  const hasResearched = researchedIngredients.some(ing => composition.includes(ing));
-  if (hasResearched) {
-    scienceScore += 25;
-    scienceReasonParts.push('Съдържа научно изследвани съставки с доказана ефективност');
-  }
-  
-  // Check for scientific terminology
-  if (/extract|екстракт|standardized|стандартизиран/.test(composition)) {
-    scienceScore += 15;
-    scienceReasonParts.push('Посочена е форма и степен на преработка на съставките');
-  }
-  
-  analysis.scientificEvidenceScore = Math.min(100, scienceScore);
-  analysis.scientificEvidenceReasoning = scienceReasonParts.length > 0
-    ? scienceReasonParts.join('. ') + '.'
-    : 'Липсва подробна информация за научна обоснованост на съставките.';
-
-  // 7. Manufacturer Quality Score (0-100)
-  let qualityScore = 60;
-  const qualityReasonParts: string[] = [];
-  
-  const productName = product.name.toLowerCase();
-  
-  // Check for reputable manufacturer indicators
-  if (/pharma|фарма|labs|лабс/i.test(productName)) {
-    qualityScore += 20;
-    qualityReasonParts.push('Произведен от фармацевтична компания с висок стандарт');
-  }
-  
-  // Check for quality indicators in composition
-  if (/gmp|haccp|iso|сертификат/.test(composition)) {
-    qualityScore += 20;
-    qualityReasonParts.push('Има сертификати за качество (GMP, HACCP, ISO)');
-  }
-  
-  // Natural/organic = higher quality control expected
-  if (/organic|органичен|bio|био/.test(composition)) {
-    qualityScore += 10;
-    qualityReasonParts.push('Органичен или БИО продукт с строг контрол');
-  }
-  
-  analysis.manufacturerQualityScore = Math.min(100, qualityScore);
-  analysis.manufacturerQualityReasoning = qualityReasonParts.length > 0
-    ? qualityReasonParts.join('. ') + '.'
-    : 'Няма видими индикатори за специални стандарти на качество. Проверете производителя.';
-
-  // 8. Drug Interactions Score (0-100) - higher means lower risk
-  let interactionScore = 75;
-  const interactionReasonParts: string[] = [];
-  
-  // Natural ingredients = lower interaction risk
-  if (/natural|природен|plant|растителен/.test(composition)) {
-    interactionScore += 15;
-    interactionReasonParts.push('Растителни съставки с нисък риск от взаимодействия');
-  }
-  
-  // Vitamins/minerals = well-studied interactions
-  if (/vitamin|витамин|mineral|минерал/.test(composition)) {
-    interactionScore += 10;
-    interactionReasonParts.push('Витамини и минерали с добре изследвани взаимодействия');
-  }
-  
-  // Potent extracts = potential for interactions
-  if (/extract.*\d+%|екстракт.*\d+%/.test(composition)) {
-    interactionScore -= 10;
-    interactionReasonParts.push('Концентрирани екстракти могат да взаимодействат с лекарства');
-  }
-  
-  analysis.drugInteractionsScore = Math.min(100, Math.max(60, interactionScore)); // Clamp to [60, 100]
-  analysis.drugInteractionsReasoning = interactionReasonParts.length > 0
-    ? interactionReasonParts.join('. ') + '. Консултирайте лекар ако приемате медикаменти.'
-    : 'Умерен риск от взаимодействия. Винаги консултирайте лекар ако приемате медикаменти.';
-
-  // 9. Value for Money Score (0-100)
-  let valueScore = 50;
-  const valueReasonParts: string[] = [];
-  
-  // Price-to-quality ratio
-  const price = product.price || 0;
-  const hasQualityIngredients = premiumIngredients.some(ing => composition.includes(ing));
-  
-  if (price === 0) {
-    valueScore = 60;
-    valueReasonParts.push('Цената не е известна');
-  } else if (price < 20) {
-    if (hasQualityIngredients) {
-      valueScore = 85;
-      valueReasonParts.push('Отлично съотношение цена-качество за премиум съставки');
-    } else {
-      valueScore = 70;
-      valueReasonParts.push('Добра цена за базов продукт');
-    }
-  } else if (price < 40) {
-    if (hasQualityIngredients) {
-      valueScore = 75;
-      valueReasonParts.push('Средна цена, оправдана от качествени съставки');
-    } else {
-      valueScore = 55;
-      valueReasonParts.push('Средна цена за базови съставки');
-    }
-  } else {
-    if (hasQualityIngredients && scienceScore > 70) {
-      valueScore = 70;
-      valueReasonParts.push('Висока цена, но оправдана от премиум качество и научна обоснованост');
-    } else {
-      valueScore = 45;
-      valueReasonParts.push('Висока цена, съмнително съотношение цена-качество');
-    }
-  }
-  
-  analysis.valueForMoneyScore = Math.min(85, Math.max(45, valueScore)); // Clamp to [45, 85]
-  analysis.valueForMoneyReasoning = valueReasonParts.length > 0
-    ? valueReasonParts.join('. ') + '.'
-    : 'Средно съотношение цена-качество.';
-
-  // Calculate overall rating (weighted average of all 9 categories)
-  analysis.overallRating = Math.round(
-    (analysis.activeIngredientsScore * 0.20 +      // Active ingredients quality
-     analysis.therapeuticDoseScore * 0.15 +        // Therapeutic dosage
-     analysis.contraindicationsScore * 0.15 +      // Safety profile
-     analysis.synergyScore * 0.10 +                // Ingredient synergy
-     analysis.formEfficiencyScore * 0.05 +         // Form bioavailability
-     analysis.scientificEvidenceScore * 0.15 +     // Scientific backing
-     analysis.manufacturerQualityScore * 0.10 +    // Manufacturing standards
-     analysis.drugInteractionsScore * 0.05 +       // Medication compatibility
-     analysis.valueForMoneyScore * 0.05)           // Price-quality ratio
-  );
-
-  // Generate alternatives (products with similar ingredients but better scores)
-  const allProducts = await storage.getAllProducts();
-  const alternatives = allProducts
-    .filter(p => p.id !== product.id)
-    .filter(p => {
-      // Find products with similar base ingredients
-      const baseIngredient = extractBaseIngredient(product.composition);
-      return p.composition.toLowerCase().includes(baseIngredient.toLowerCase());
-    })
-    .slice(0, 3)
-    .map(p => p.id);
-  
-  analysis.alternatives = alternatives;
 
   return analysis;
 }

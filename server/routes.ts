@@ -244,26 +244,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       
       // Check for similar products (potential duplicates) - includes composition comparison
-      const similarProducts = await storage.findSimilarProducts(product.name, 0.80, product.composition);
+      const similarProducts = await storage.findSimilarProducts(product.name, 0.85, product.composition);
       if (similarProducts.length > 0) {
-        console.log(`⚠️ Found ${similarProducts.length} similar product(s) to "${product.name}":`);
-        similarProducts.forEach(({ product: p, nameSimilarity, compositionSimilarity }) => {
-          const namePercent = Math.round(nameSimilarity * 100);
-          const compPercent = compositionSimilarity ? Math.round(compositionSimilarity * 100) : 'N/A';
-          console.log(`  - "${p.name}" (name: ${namePercent}%, composition: ${compPercent}%)`);
-        });
+        const bestMatch = similarProducts[0];
+        const namePercent = Math.round(bestMatch.nameSimilarity * 100);
+        const compPercent = bestMatch.compositionSimilarity ? Math.round(bestMatch.compositionSimilarity * 100) : 'N/A';
         
-        // Return warning but still allow adding
-        const newProduct = await storage.addProduct(product);
-        return res.status(201).json({
-          ...newProduct,
-          warning: 'Подобни продукти намерени',
-          similarProducts: similarProducts.map(({ product: p, nameSimilarity, compositionSimilarity }) => ({
-            id: p.id,
-            name: p.name,
-            nameSimilarity: Math.round(nameSimilarity * 100),
-            compositionSimilarity: compositionSimilarity ? Math.round(compositionSimilarity * 100) : undefined
-          }))
+        console.log(`🚫 BLOCKING duplicate creation! Found ${similarProducts.length} similar product(s):`);
+        console.log(`  BEST MATCH: "${bestMatch.product.name}" (name: ${namePercent}%, composition: ${compPercent}%)`);
+        
+        // RETURN EXISTING product instead of creating duplicate
+        return res.status(200).json({
+          ...bestMatch.product,
+          isDuplicate: true,
+          message: 'Продуктът вече съществува в базата',
+          matchedProduct: {
+            id: bestMatch.product.id,
+            name: bestMatch.product.name,
+            nameSimilarity: namePercent,
+            compositionSimilarity: compPercent
+          }
         });
       }
       
@@ -514,7 +514,30 @@ Be precise with the brand and product name. If you can't read it clearly, return
       
       if (externalProduct) {
         externalProduct.isMedicine = 0; // Ensure it's marked as supplement
-        const savedProduct = await storage.addProduct(externalProduct);
+        
+        // CHECK FOR DUPLICATES before adding external product
+        const externalDuplicates = await storage.findSimilarProducts(
+          externalProduct.name, 
+          0.85, 
+          externalProduct.composition
+        );
+        
+        let savedProduct;
+        
+        if (externalDuplicates.length > 0) {
+          const bestMatch = externalDuplicates[0];
+          const namePercent = Math.round(bestMatch.nameSimilarity * 100);
+          const compPercent = bestMatch.compositionSimilarity ? Math.round(bestMatch.compositionSimilarity * 100) : 'N/A';
+          
+          console.log(`🚫 DUPLICATE DETECTED in external search! Using existing product:`);
+          console.log(`  MATCHED: "${bestMatch.product.name}" (name: ${namePercent}%, composition: ${compPercent}%)`);
+          
+          savedProduct = bestMatch.product;
+        } else {
+          console.log('✅ No duplicates found, adding external product to database...');
+          savedProduct = await storage.addProduct(externalProduct);
+        }
+        
         const analysis = await generateProductAnalysis(savedProduct);
         if (analysis) {
           await storage.saveAnalysisResult(analysis);
@@ -530,26 +553,47 @@ Be precise with the brand and product name. If you can't read it clearly, return
         });
       }
 
-      // Not found in external APIs - CREATE NEW PRODUCT from Gemini Vision data
-      console.log('📝 Creating new product from Gemini Vision data...');
+      // Not found in external APIs - CHECK FOR DUPLICATES before creating
+      console.log('📝 Checking for duplicates before creating from Gemini Vision data...');
       
-      const newProduct = {
-        id: `prod_gemini_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
-        name: visionData.name,
-        dosage: visionData.type || 'Unknown',
-        composition: visionData.ingredients || 'Unknown',
-        price: 0,
-        searchTerms: [
-          visionData.name.toLowerCase(),
-          ...visionData.name.toLowerCase().split(/\s+/).filter((w: string) => w.length > 2)
-        ],
-        bestImageId: null,
-        imagesCount: 0,
-        isMedicine: 0, // Supplement (already checked above)
-        createdAt: new Date()
-      };
+      const duplicates = await storage.findSimilarProducts(
+        visionData.name, 
+        0.85, 
+        visionData.ingredients || undefined
+      );
       
-      const savedProduct = await storage.addProduct(newProduct);
+      let savedProduct;
+      
+      if (duplicates.length > 0) {
+        const bestMatch = duplicates[0];
+        const namePercent = Math.round(bestMatch.nameSimilarity * 100);
+        const compPercent = bestMatch.compositionSimilarity ? Math.round(bestMatch.compositionSimilarity * 100) : 'N/A';
+        
+        console.log(`🚫 DUPLICATE DETECTED! Using existing product instead of creating new:`);
+        console.log(`  MATCHED: "${bestMatch.product.name}" (name: ${namePercent}%, composition: ${compPercent}%)`);
+        
+        savedProduct = bestMatch.product;
+      } else {
+        console.log('✅ No duplicates found, creating new product from Gemini Vision...');
+        
+        const newProduct = {
+          id: `prod_gemini_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+          name: visionData.name,
+          dosage: visionData.type || 'Unknown',
+          composition: visionData.ingredients || 'Unknown',
+          price: 0,
+          searchTerms: [
+            visionData.name.toLowerCase(),
+            ...visionData.name.toLowerCase().split(/\s+/).filter((w: string) => w.length > 2)
+          ],
+          bestImageId: null,
+          imagesCount: 0,
+          isMedicine: 0, // Supplement (already checked above)
+          createdAt: new Date()
+        };
+        
+        savedProduct = await storage.addProduct(newProduct);
+      }
       const analysis = await generateProductAnalysis(savedProduct);
       if (analysis) {
         await storage.saveAnalysisResult(analysis);

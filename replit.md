@@ -37,6 +37,14 @@
    - Show products button: Upgraded from size="sm" to default with min-h-11
    - Validated with Playwright on 393x852 portrait and 852x393 landscape viewports
 
+6. **Duplicate Product Prevention (≥0.85 threshold)**
+   - Blocks duplicate creation across all product ingestion paths
+   - POST /api/products: Returns existing product with isDuplicate flag instead of creating new
+   - Vision search (Gemini): Checks for duplicates before creating from AI-extracted data
+   - External search: Checks for duplicates before adding products from online APIs
+   - Prevents "Doppelherz KOLLAGEN 11.000 CURCUMA" variants from creating 6+ duplicate entries
+   - Removes confirmation modal product image to prevent UI blocking
+
 ## User Preferences
 
 Preferred communication style: Simple, everyday language.

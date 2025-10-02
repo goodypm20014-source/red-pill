@@ -158,16 +158,18 @@ export function calculateCompositionSimilarity(composition1: string, composition
  * Check if two products are duplicates based on name AND composition
  * Logic:
  * - If names are very different (<threshold) → NOT duplicate
- * - If composition is missing/empty → Fallback to name-only (for legacy data)
- * - If names are similar (>=threshold) but composition is very different (<0.3) → NOT duplicate
- * - If names are similar AND composition is similar (>=0.5) → Likely duplicate
+ * - If composition is missing/empty → Fallback to name-only comparison (for legacy data)
+ * - If names are similar (>=threshold) but composition is very different (<0.85) → NOT duplicate
+ * - If names are similar AND composition is highly similar (>=0.92) → Definite duplicate
+ * 
+ * STRICT THRESHOLDS (0.92) to prevent false positives in production
  */
 export function isDuplicateProduct(
   name1: string, 
   composition1: string, 
   name2: string, 
   composition2: string,
-  nameThreshold = 0.75
+  nameThreshold = 0.92
 ): { isDuplicate: boolean; nameSimilarity: number; compositionSimilarity: number } {
   const nameSimilarity = calculateCombinedSimilarity(name1, name2);
   
@@ -187,11 +189,11 @@ export function isDuplicateProduct(
   const compositionSimilarity = calculateCompositionSimilarity(composition1, composition2);
   
   // Similar names but very different composition → different products (e.g., Vitamin C 500mg vs 1000mg)
-  if (compositionSimilarity < 0.3) {
+  if (compositionSimilarity < 0.85) {
     return { isDuplicate: false, nameSimilarity, compositionSimilarity };
   }
   
-  // Similar names AND similar composition → likely duplicate
-  const isDuplicate = compositionSimilarity >= 0.5;
+  // Similar names AND highly similar composition → definite duplicate
+  const isDuplicate = compositionSimilarity >= 0.92;
   return { isDuplicate, nameSimilarity, compositionSimilarity };
 }

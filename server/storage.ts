@@ -134,7 +134,7 @@ export class MemStorage implements IStorage {
 
   async findSimilarProducts(
     productName: string, 
-    threshold = 0.75,
+    threshold = 0.92,
     productComposition?: string
   ): Promise<Array<{ product: Product; nameSimilarity: number; compositionSimilarity?: number }>> {
     const allProducts = Array.from(this.products.values()).filter(p => p.isMedicine === 0);
@@ -290,7 +290,7 @@ export class PostgreStorage implements IStorage {
 
   async findSimilarProducts(
     productName: string, 
-    threshold = 0.75,
+    threshold = 0.92,
     productComposition?: string
   ): Promise<Array<{ product: Product; nameSimilarity: number; compositionSimilarity?: number }>> {
     // Get all products (excluding medicines)

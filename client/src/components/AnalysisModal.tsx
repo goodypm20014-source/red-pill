@@ -99,7 +99,7 @@ export default function AnalysisModal({
         className="sm:max-w-2xl max-h-[90vh]"
         data-testid="modal-analysis"
       >
-        <DialogHeader>
+        <DialogHeader className="pr-10">
           <div className="flex items-start gap-3">
             {product?.bestImage?.imageUrl && (
               <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-md bg-muted flex-shrink-0 overflow-hidden">
@@ -112,16 +112,16 @@ export default function AnalysisModal({
               </div>
             )}
             <div className="flex-1 min-w-0">
-              <DialogTitle className="text-lg sm:text-xl leading-tight">{productName}</DialogTitle>
+              <DialogTitle className="text-lg sm:text-xl leading-tight break-words pr-1">{productName}</DialogTitle>
               <div className="flex items-center gap-2 sm:gap-3 mt-1.5 flex-wrap">
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1.5 flex-shrink-0">
                   <span className="text-2xl sm:text-3xl font-bold text-primary" data-testid="text-overall-rating">
                     {analysis?.overallRating || overallRating || 0}
                   </span>
                   <span className="text-xs sm:text-sm text-muted-foreground">/ 100</span>
                 </div>
                 {dataSource !== 'none' && (
-                  <span className="text-xs px-2 py-0.5 rounded-full bg-muted text-muted-foreground" data-testid="text-data-source">
+                  <span className="text-xs px-2 py-0.5 rounded-full bg-muted text-muted-foreground flex-shrink-0" data-testid="text-data-source">
                     {dataSource === 'database' ? 'От базата' : 'AI анализ'}
                   </span>
                 )}

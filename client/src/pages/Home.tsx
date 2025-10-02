@@ -1,4 +1,5 @@
 import { useState, useRef } from "react";
+import { nanoid } from "nanoid";
 import AppLogo from "@/components/AppLogo";
 import CameraButton from "@/components/CameraButton";
 import OfflineIndicator from "@/components/OfflineIndicator";
@@ -19,9 +20,20 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "
 import { ScrollArea } from "@/components/ui/scroll-area";
 import type { Product } from "@shared/schema";
 
-type ScanState = "idle" | "scanning" | "processing" | "recognized" | "searching" | "manual_input" | "deep_search_prompt" | "deep_searching" | "confirm" | "analysis";
+type ScanState = 
+  | { type: "idle" }
+  | { type: "scanning" }
+  | { type: "processing" }
+  | { type: "recognized"; name: string }
+  | { type: "searching" }
+  | { type: "manual_input" }
+  | { type: "deep_search_prompt" }
+  | { type: "deep_searching" }
+  | { type: "confirm"; result: ScanResult }
+  | { type: "analysis"; result: ScanResult };
 
 interface ScanResult {
+  id: string;
   productName: string;
   composition: string;
   confidence: number;
@@ -32,10 +44,9 @@ interface ScanResult {
 }
 
 export default function Home() {
-  const [scanState, setScanState] = useState<ScanState>("idle");
+  const [scanState, setScanState] = useState<ScanState>({ type: "idle" });
   const [scanMode, setScanMode] = useState<"name" | "composition">("name");
   const [isOffline] = useState(false);
-  const [scanResult, setScanResult] = useState<ScanResult | null>(null);
   const [recognizedName, setRecognizedName] = useState<string>("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [ocrTextForUpload, setOcrTextForUpload] = useState<string>("");
@@ -60,7 +71,7 @@ export default function Home() {
     if (!file) return;
 
     try {
-      setScanState("processing");
+      setScanState({ type: "processing" });
       setRecognizedName("");
       setSelectedFile(file);
       
@@ -82,23 +93,29 @@ export default function Home() {
           console.log(`✅ Local hash match found! Distance: ${hashResult.distance}, Product: ${hashResult.product.name}`);
           
           setRecognizedName(hashResult.product.name);
-          setScanState("recognized");
+          setScanState({ type: "recognized", name: hashResult.product.name });
           await new Promise(resolve => setTimeout(resolve, 1500));
           
           // Get analysis
           const analysisResponse = await fetch(`/api/analysis/${hashResult.product.id}`);
           const analysis = analysisResponse.ok ? await analysisResponse.json() : null;
           
-          setScanResult({
-            productName: hashResult.product.name,
-            composition: hashResult.product.composition,
-            confidence: 95,
-            productId: hashResult.product.id,
-            analysis,
-            imageUrl: hashResult.image.imageUrl,
-            matchScore: hashResult.image.matchScore,
+          // Transition with cleanup
+          setScanState({ type: "idle" });
+          await new Promise(resolve => setTimeout(resolve, 150));
+          setScanState({
+            type: "confirm",
+            result: {
+              id: nanoid(),
+              productName: hashResult.product.name,
+              composition: hashResult.product.composition,
+              confidence: 95,
+              productId: hashResult.product.id,
+              analysis,
+              imageUrl: hashResult.image.imageUrl,
+              matchScore: hashResult.image.matchScore,
+            }
           });
-          setScanState("confirm");
           return;
         } else {
           console.log('❌ No strong hash match, proceeding to AI Vision...');
@@ -113,7 +130,7 @@ export default function Home() {
       
       // Show recognized name
       setRecognizedName(recognizedProductName);
-      setScanState("recognized");
+      setScanState({ type: "recognized", name: recognizedProductName });
       await new Promise(resolve => setTimeout(resolve, 1500));
       
       // Check if detected product is a medicine
@@ -123,7 +140,7 @@ export default function Home() {
           description: "Не предлагаме информация за лекарствени продукти.",
           variant: "destructive",
         });
-        setScanState("idle");
+        setScanState({ type: "idle" });
         return;
       }
       
@@ -160,38 +177,67 @@ export default function Home() {
           }
         }
 
-        setScanResult({
-          productName: visionResult.product.name,
-          composition: visionResult.product.composition,
-          confidence: 95,
-          productId: visionResult.product.id,
-          analysis: visionResult.analysis,
-          imageUrl,
-          matchScore,
+        // Transition with cleanup
+        setScanState({ type: "idle" });
+        await new Promise(resolve => setTimeout(resolve, 150));
+        setScanState({
+          type: "confirm",
+          result: {
+            id: nanoid(),
+            productName: visionResult.product.name,
+            composition: visionResult.product.composition,
+            confidence: 95,
+            productId: visionResult.product.id,
+            analysis: visionResult.analysis,
+            imageUrl,
+            matchScore,
+          }
         });
-        setScanState("confirm");
         return;
       } else {
         // Product not found - show confirmation
-        setScanResult({
-          productName: recognizedProductName,
-          composition: "",
-          confidence: 0,
-          productId: undefined,
+        setScanState({ type: "idle" });
+        await new Promise(resolve => setTimeout(resolve, 150));
+        setScanState({
+          type: "confirm",
+          result: {
+            id: nanoid(),
+            productName: recognizedProductName,
+            composition: "",
+            confidence: 0,
+            productId: undefined,
+          }
         });
-        setScanState("confirm");
         return;
       }
     } catch (error: any) {
       console.error('Scan error:', error);
       
+      // Differentiate error types for better user guidance
+      let errorTitle = "Грешка при сканиране";
+      let errorDescription = error.message || "Моля, опитайте отново";
+      
+      if (error.message?.includes('GEMINI_API_KEY') || error.message?.includes('Vision search unavailable')) {
+        errorTitle = "AI визията е недостъпна";
+        errorDescription = "Моля, опитайте ръчно търсене.";
+      } else if (error.message?.includes('Failed to fetch') || error.message?.includes('Network')) {
+        errorTitle = "Проблем с връзката";
+        errorDescription = "Проверете интернет връзката и опитайте отново.";
+      } else if (error.message?.includes('Could not parse')) {
+        errorTitle = "Проблем с разпознаването";
+        errorDescription = "AI не успя да разпознае продукта. Опитайте друга снимка или ръчно търсене.";
+      }
+      
       toast({
-        title: "Грешка при сканиране",
-        description: error.message || "Моля, опитайте отново",
+        title: errorTitle,
+        description: errorDescription,
         variant: "destructive",
       });
       
-      setScanState("idle");
+      // CRITICAL: Clear all scan-related state to prevent stale data display
+      setRecognizedName("");
+      setSelectedFile(null);
+      setScanState({ type: "idle" });
     } finally {
       // Reset file input
       if (fileInputRef.current) {
@@ -208,7 +254,7 @@ export default function Home() {
         description: "За разпознаване с AI е необходим интернет. Може да въведете ръчно.",
         variant: "destructive",
       });
-      setScanState("manual_input");
+      setScanState({ type: "manual_input" });
       return;
     }
     
@@ -245,42 +291,36 @@ export default function Home() {
     }
   };
 
-  const handleConfirm = () => {
+  const handleConfirm = async () => {
     // Check if product was not found (confidence === 0)
-    if (scanResult && scanResult.confidence === 0) {
+    if (scanState.type === "confirm" && scanState.result.confidence === 0) {
       // User wants to scan composition for better identification
       setScanMode("composition");
-      setScanState("idle");
-      setScanResult(null);
+      setScanState({ type: "idle" });
       setRecognizedName("");
       toast({
         title: "Сканирайте състава",
         description: "Снимката на състава помага за по-точна идентификация на продукта.",
       });
-    } else {
+    } else if (scanState.type === "confirm") {
       // Product found and confirmed - close confirmation modal first, then show analysis
-      // Use intermediate state to close ConfirmationModal
-      setScanState("idle");
-      // After delay, open AnalysisModal (prevents Dialog layering conflict)
-      setTimeout(() => {
-        setScanState("analysis");
-      }, 150);
+      const result = scanState.result;
+      setScanState({ type: "idle" });
+      await new Promise(resolve => setTimeout(resolve, 150));
+      setScanState({ type: "analysis", result });
     }
   };
 
   const handleCancel = () => {
     // Check if product was not found (confidence === 0)
-    if (scanResult && scanResult.confidence === 0) {
+    if (scanState.type === "confirm" && scanState.result.confidence === 0) {
       // User wants manual input instead of second scan
-      setScanState("manual_input");
-      // Clear scan result and recognized name for cleanliness
-      setScanResult(null);
+      setScanState({ type: "manual_input" });
       setRecognizedName("");
-    } else if (scanMode === "composition" && scanResult && scanResult.confidence > 0) {
+    } else if (scanMode === "composition" && scanState.type === "confirm" && scanState.result.confidence > 0) {
       // Second scan (composition) found a product but user rejected it
       // Both scans failed to yield accepted match → go to manual input
-      setScanState("manual_input");
-      setScanResult(null);
+      setScanState({ type: "manual_input" });
       setRecognizedName("");
     } else {
       // Product found but user rejected during name phase - ask for composition scan
@@ -291,15 +331,14 @@ export default function Home() {
           description: "Снимката на състава помага за по-точен онлайн анализ и намиране на информация за продукта.",
         });
       }
-      setScanState("idle");
-      setScanResult(null);
+      setScanState({ type: "idle" });
       setRecognizedName("");
     }
   };
 
   const handleManualSearch = async (manufacturerOrQuery: string, productName?: string) => {
     try {
-      setScanState("searching");
+      setScanState({ type: "searching" });
       
       // Combine manufacturer and product name for search
       const searchQuery = productName 
@@ -321,19 +360,24 @@ export default function Home() {
             description: "Не предлагаме информация за лекарствени продукти.",
             variant: "destructive",
           });
-          setScanState("idle");
+          setScanState({ type: "idle" });
           return;
         }
         
-        setScanResult({
-          productName: product.name,
-          composition: product.composition,
-          confidence: 95,
-          productId: product.id,
-          analysis: null, // Analysis will be loaded after confirmation
+        // Transition with cleanup
+        setScanState({ type: "idle" });
+        await new Promise(resolve => setTimeout(resolve, 150));
+        setScanState({
+          type: "confirm",
+          result: {
+            id: nanoid(),
+            productName: product.name,
+            composition: product.composition,
+            confidence: 95,
+            productId: product.id,
+            analysis: null, // Analysis will be loaded after confirmation
+          }
         });
-        
-        setScanState("confirm");
         return;
       }
       
@@ -345,7 +389,7 @@ export default function Home() {
       if (!onlineResult.found) {
         // Layer 3: Offer deep search with AI Vision
         console.log("🔮 External APIs failed, prompting for deep search...");
-        setScanState("deep_search_prompt");
+        setScanState({ type: "deep_search_prompt" });
         return;
       }
       
@@ -358,16 +402,20 @@ export default function Home() {
         // Invalidate stats cache to update product count
         queryClient.invalidateQueries({ queryKey: ['/api/stats'] });
         
-        // Set scan result and show confirmation
-        setScanResult({
-          productName: onlineResult.product.name,
-          composition: onlineResult.product.composition,
-          confidence: 85, // Slightly lower confidence for online results
-          productId: onlineResult.product.id,
-          analysis: onlineResult.analysis,
+        // Transition with cleanup
+        setScanState({ type: "idle" });
+        await new Promise(resolve => setTimeout(resolve, 150));
+        setScanState({
+          type: "confirm",
+          result: {
+            id: nanoid(),
+            productName: onlineResult.product.name,
+            composition: onlineResult.product.composition,
+            confidence: 85, // Slightly lower confidence for online results
+            productId: onlineResult.product.id,
+            analysis: onlineResult.analysis,
+          }
         });
-        
-        setScanState("confirm");
     } catch (error) {
       console.error("Manual search error:", error);
       toast({
@@ -375,13 +423,12 @@ export default function Home() {
         description: "Възникна проблем при търсенето. Моля опитайте отново.",
         variant: "destructive",
       });
-      setScanState("idle");
+      setScanState({ type: "idle" });
     }
   };
 
   const handleManualCancel = () => {
-    setScanState("idle");
-    setScanResult(null);
+    setScanState({ type: "idle" });
     setRecognizedName("");
     // Reset to name mode to start fresh
     setScanMode("name");
@@ -394,13 +441,13 @@ export default function Home() {
         description: "Deep search изисква снимка. Моля снимайте продукта отново.",
         variant: "default",
       });
-      setScanState("idle");
+      setScanState({ type: "idle" });
       setScanMode("name");
       return;
     }
 
     try {
-      setScanState("deep_searching");
+      setScanState({ type: "deep_searching" });
 
       // Create FormData to upload image
       const formData = new FormData();
@@ -425,7 +472,7 @@ export default function Home() {
           description: result.message || "AI визията не успя да идентифицира продукта",
           variant: "destructive",
         });
-        setScanState("idle");
+        setScanState({ type: "idle" });
         return;
       }
 
@@ -482,17 +529,22 @@ export default function Home() {
         }
       }
 
-      setScanResult({
-        productName: result.product.name,
-        composition: result.product.composition,
-        confidence: 90,
-        productId: result.product.id,
-        analysis: result.analysis,
-        imageUrl,
-        matchScore,
+      // Transition with cleanup
+      setScanState({ type: "idle" });
+      await new Promise(resolve => setTimeout(resolve, 150));
+      setScanState({
+        type: "confirm",
+        result: {
+          id: nanoid(),
+          productName: result.product.name,
+          composition: result.product.composition,
+          confidence: 90,
+          productId: result.product.id,
+          analysis: result.analysis,
+          imageUrl,
+          matchScore,
+        }
       });
-
-      setScanState("confirm");
 
     } catch (error: any) {
       console.error("Vision search error:", error);
@@ -519,7 +571,7 @@ export default function Home() {
         });
       }
       
-      setScanState("idle");
+      setScanState({ type: "idle" });
     }
   };
 
@@ -528,20 +580,18 @@ export default function Home() {
       title: "Deep search отказан",
       description: "Можете да опитате ръчно търсене или нова снимка",
     });
-    setScanState("idle");
-    setScanResult(null);
+    setScanState({ type: "idle" });
     setRecognizedName("");
   };
 
   const handleDeepSearchFromConfirmation = () => {
     // Close confirmation modal and open deep search modal
-    setScanState("deep_search_prompt");
+    setScanState({ type: "deep_search_prompt" });
   };
 
   const handleAnalysisClose = () => {
-    setScanState("idle");
+    setScanState({ type: "idle" });
     setScanMode("name");
-    setScanResult(null);
     setRecognizedName("");
   };
 
@@ -596,7 +646,7 @@ export default function Home() {
       )}
 
       <main className="flex-1 flex flex-col items-center justify-center px-6 gap-4">
-        {scanState === "processing" && (
+        {scanState.type === "processing" && (
           <div className="text-center mb-6" data-testid="status-processing">
             <div className="text-lg font-medium text-foreground mb-2">
               Обработваме изображението...
@@ -607,13 +657,13 @@ export default function Home() {
           </div>
         )}
         
-        {scanState === "recognized" && recognizedName && (
+        {scanState.type === "recognized" && (
           <div className="text-center mb-6 animate-in fade-in duration-500" data-testid="status-recognized">
             <div className="text-sm text-muted-foreground mb-2">
               Разпознато име:
             </div>
             <div className="text-xl font-semibold text-primary mb-3" data-testid="text-recognized-name">
-              {recognizedName}
+              {scanState.name}
             </div>
             <div className="text-sm text-muted-foreground">
               Търся в базата данни...
@@ -621,7 +671,7 @@ export default function Home() {
           </div>
         )}
         
-        {scanState === "searching" && (
+        {scanState.type === "searching" && (
           <div className="text-center mb-6 animate-in fade-in duration-500" data-testid="status-searching">
             <Loader2 className="w-12 h-12 animate-spin text-primary mx-auto mb-4" />
             <div className="text-lg font-medium text-foreground mb-2">
@@ -633,7 +683,7 @@ export default function Home() {
           </div>
         )}
         
-        {scanState === "deep_searching" && (
+        {scanState.type === "deep_searching" && (
           <div className="text-center mb-6 animate-in fade-in duration-500" data-testid="status-deep-searching">
             <Loader2 className="w-12 h-12 animate-spin text-primary mx-auto mb-4" />
             <div className="text-lg font-medium text-foreground mb-2">
@@ -652,7 +702,7 @@ export default function Home() {
               type="text"
               placeholder="Търси продукт по име (напр. Vitamin C, Магнезий)..."
               className="pr-10"
-              disabled={scanState !== "idle"}
+              disabled={scanState.type !== "idle"}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && e.currentTarget.value.trim()) {
                   handleManualSearch(e.currentTarget.value.trim());
@@ -681,14 +731,14 @@ export default function Home() {
         
         <CameraButton
           mode={scanMode}
-          loading={scanState === "scanning" || scanState === "processing"}
-          disabled={scanState === "processing" || scanState === "recognized"}
+          loading={scanState.type === "scanning" || scanState.type === "processing"}
+          disabled={scanState.type === "processing" || scanState.type === "recognized"}
           onClick={handleCameraClick}
           onLongPress={handleLongPress}
           data-testid="button-camera"
         />
         
-        {scanState === "idle" && (
+        {scanState.type === "idle" && (
           <div className="text-center text-sm text-muted-foreground max-w-sm">
             {scanMode === "name" ? (
               <>
@@ -704,44 +754,44 @@ export default function Home() {
       </main>
 
       <ManualInputModal
-        open={scanState === "manual_input"}
+        open={scanState.type === "manual_input"}
         onSearch={handleManualSearch}
         onCancel={handleManualCancel}
       />
 
       <DeepSearchModal
-        open={scanState === "deep_search_prompt" || scanState === "deep_searching"}
+        open={scanState.type === "deep_search_prompt" || scanState.type === "deep_searching"}
         onConfirm={handleDeepSearchConfirm}
         onCancel={handleDeepSearchCancel}
-        isSearching={scanState === "deep_searching"}
+        isSearching={scanState.type === "deep_searching"}
       />
 
-      {scanResult && (
-        <>
-          <ConfirmationModal
-            key={`confirm-${scanResult.productId || 'unknown'}-${Date.now()}`}
-            open={scanState === "confirm"}
-            onConfirm={handleConfirm}
-            onCancel={handleCancel}
-            onDeepSearch={handleDeepSearchFromConfirmation}
-            productName={scanResult.productName}
-            composition={scanResult.composition}
-            confidence={scanResult.confidence}
-            imageUrl={scanResult.imageUrl}
-            matchScore={scanResult.matchScore}
-          />
+      {scanState.type === "confirm" && (
+        <ConfirmationModal
+          key={`confirm-${scanState.result.id}`}
+          open={true}
+          onConfirm={handleConfirm}
+          onCancel={handleCancel}
+          onDeepSearch={handleDeepSearchFromConfirmation}
+          productName={scanState.result.productName}
+          composition={scanState.result.composition}
+          confidence={scanState.result.confidence}
+          imageUrl={scanState.result.imageUrl}
+          matchScore={scanState.result.matchScore}
+        />
+      )}
 
-          <AnalysisModal
-            key={`analysis-${scanResult.productId || 'unknown'}-${Date.now()}`}
-            open={scanState === "analysis"}
-            onClose={handleAnalysisClose}
-            productName={scanResult.productName}
-            overallRating={scanResult.analysis?.overallRating || 0}
-            productId={scanResult.productId}
-            initialAnalysis={scanResult.analysis}
-            onScanComposition={handleScanComposition}
-          />
-        </>
+      {scanState.type === "analysis" && (
+        <AnalysisModal
+          key={`analysis-${scanState.result.id}`}
+          open={true}
+          onClose={handleAnalysisClose}
+          productName={scanState.result.productName}
+          overallRating={scanState.result.analysis?.overallRating || 0}
+          productId={scanState.result.productId}
+          initialAnalysis={scanState.result.analysis}
+          onScanComposition={handleScanComposition}
+        />
       )}
 
       {/* Analysis modal for products from database sheet */}
@@ -751,9 +801,9 @@ export default function Home() {
           open={true}
           onClose={() => setSelectedProduct(null)}
           productName={selectedProduct.name}
-          overallRating={selectedProduct.analysis?.overallRating || 0}
+          overallRating={0}
           productId={selectedProduct.id}
-          initialAnalysis={selectedProduct.analysis}
+          initialAnalysis={undefined}
         />
       )}
 

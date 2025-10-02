@@ -52,7 +52,9 @@ export class MemStorage implements IStorage {
   }
 
   async getAllProducts(): Promise<Product[]> {
-    return Array.from(this.products.values());
+    return Array.from(this.products.values()).sort((a, b) => 
+      a.name.localeCompare(b.name, 'bg-BG')
+    );
   }
 
   async getProductsCount(): Promise<number> {
@@ -151,7 +153,7 @@ export class MemStorage implements IStorage {
 
 export class PostgreStorage implements IStorage {
   async getAllProducts(): Promise<Product[]> {
-    return await db.select().from(products);
+    return await db.select().from(products).orderBy(products.name);
   }
 
   async getProductsCount(): Promise<number> {

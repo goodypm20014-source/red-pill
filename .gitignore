@@ -1,6 +1,33 @@
+# Dependencies
 node_modules
+
+# Build
 dist
-.DS_Store
 server/public
+
+# Misc
+.DS_Store
 vite.config.ts.*
+
+# Archives
 *.tar.gz
+*.zip
+
+# Environment
+.env
+.env.local
+
+# Logs
+*.log
+npm-debug.log*
+
+# Uploads & Temporary
+uploads/
+tmp/
+.cache/
+
+# Replit specific
+.replit
+replit.nix
+.config/
+.upm/

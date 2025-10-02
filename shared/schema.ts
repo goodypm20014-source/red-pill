@@ -13,9 +13,10 @@ export const products = pgTable("products", {
   searchTerms: jsonb("search_terms").$type<string[]>().notNull(),
   bestImageId: varchar("best_image_id"), // FK to product_images (optional)
   imagesCount: integer("images_count").notNull().default(0), // Denormalized counter for crowd-sourcing progress
+  createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
-export const insertProductSchema = createInsertSchema(products);
+export const insertProductSchema = createInsertSchema(products).omit({ createdAt: true });
 export type InsertProduct = z.infer<typeof insertProductSchema>;
 export type Product = typeof products.$inferSelect;
 

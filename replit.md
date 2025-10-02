@@ -4,6 +4,33 @@
 
 ХАПЧЕ (Pill) is a mobile-first web application that uses camera-based OCR and AI to analyze nutritional supplements. Users photograph labels to receive quality assessments, including ratings on active ingredients, dosages, contraindications, synergistic components, and ingredient form efficiency. The application provides transparent, medical-grade information, supports Bulgarian and English text recognition with transliteration, and is optimized for offline-first usage. The business vision is to empower users with reliable supplement information, addressing the growing market need for health and wellness transparency.
 
+## Recent Changes
+
+### Version 1.0.4 (October 2, 2025)
+**Critical Bug Fixes & Improvements:**
+
+1. **Enhanced Duplicate Detection (≥0.92 threshold)**
+   - Tightened similarity thresholds from 0.75/0.5 to 0.92/0.92 for both product names and compositions
+   - Prevents near-duplicate products from polluting the database
+   - Composition-aware fingerprinting with ingredient tokenization and unit normalization
+
+2. **Modal Race Condition Fix (Finite-State Machine)**
+   - Refactored scanState to discriminated union pattern with embedded data
+   - Eliminated stale modal display issues by using stable nanoid() IDs instead of Date.now()
+   - Added explicit 150ms cleanup delays between state transitions
+   - Ensures only ONE modal is visible at a time (confirm OR analysis, never both)
+
+3. **Robust Error Handling**
+   - Fixed "helium" stale data bug by clearing recognizedName, selectedFile, and scanState on errors
+   - Added differentiated error toast messages for Gemini API failures, network issues, and parsing errors
+   - POST /api/products now uses Zod validation with detailed field-level error messages
+   - Manual search (handleManualSearch) now checks response.ok before parsing JSON
+
+4. **E2E Test Coverage**
+   - All critical flows validated with Playwright tests
+   - Verified: duplicate prevention, modal sequencing, stale data prevention, error toast display
+   - API validation returns structured { error, details, received } for debugging
+
 ## User Preferences
 
 Preferred communication style: Simple, everyday language.

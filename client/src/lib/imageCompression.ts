@@ -89,6 +89,7 @@ export async function uploadProductImage(
   highConfidence: boolean;
   imageUrl: string;
   message: string;
+  imageUpgraded?: boolean;
 }> {
   // Compute perceptual hash BEFORE compression (more accurate on original image)
   const imageHash = await computeDHash(imageFile);
@@ -120,6 +121,7 @@ export async function uploadProductImage(
     matchScore: result.image.matchScore,
     highConfidence: result.highConfidence,
     imageUrl: result.image.imageUrl,
-    message: result.message
+    message: result.message,
+    imageUpgraded: result.imageUpgraded
   };
 }

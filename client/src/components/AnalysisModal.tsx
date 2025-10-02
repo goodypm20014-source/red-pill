@@ -49,6 +49,17 @@ export default function AnalysisModal({
   // Use analysis from product or initialAnalysis prop
   const analysis = product?.analysis || initialAnalysis;
   const analysisLoading = productLoading;
+  
+  // Determine data source
+  const dataSource = product?.analysis ? 'database' : initialAnalysis ? 'ai_fresh' : 'none';
+  
+  console.log('📊 AnalysisModal data:', { 
+    hasProduct: !!product, 
+    hasProductAnalysis: !!product?.analysis, 
+    hasInitialAnalysis: !!initialAnalysis,
+    dataSource,
+    productId 
+  });
 
   // Fetch alternatives
   const { data: alternatives = [] } = useQuery<any[]>({
@@ -102,11 +113,18 @@ export default function AnalysisModal({
             )}
             <div className="flex-1">
               <DialogTitle className="text-xl">{productName}</DialogTitle>
-              <div className="flex items-center gap-2 mt-2">
-                <span className="text-3xl font-bold text-primary" data-testid="text-overall-rating">
-                  {analysis?.overallRating || overallRating || 0}
-                </span>
-                <span className="text-sm text-muted-foreground">/ 100</span>
+              <div className="flex items-center gap-3 mt-2 flex-wrap">
+                <div className="flex items-center gap-2">
+                  <span className="text-3xl font-bold text-primary" data-testid="text-overall-rating">
+                    {analysis?.overallRating || overallRating || 0}
+                  </span>
+                  <span className="text-sm text-muted-foreground">/ 100</span>
+                </div>
+                {dataSource !== 'none' && (
+                  <span className="text-xs px-2 py-1 rounded-full bg-muted text-muted-foreground" data-testid="text-data-source">
+                    {dataSource === 'database' ? 'От базата' : 'AI анализ'}
+                  </span>
+                )}
               </div>
             </div>
           </div>

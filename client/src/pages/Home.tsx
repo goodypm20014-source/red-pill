@@ -145,6 +145,15 @@ export default function Home() {
             );
             imageUrl = uploadResult.imageUrl;
             matchScore = uploadResult.matchScore;
+            
+            // Show upgrade feedback
+            if (uploadResult.message) {
+              toast({
+                title: uploadResult.imageUpgraded ? "Снимката е обновена" : "Снимка запазена",
+                description: uploadResult.message,
+                variant: uploadResult.imageUpgraded ? "default" : "default",
+              });
+            }
           } catch (error) {
             console.error('Image upload failed:', error);
           }
@@ -454,6 +463,14 @@ export default function Home() {
           imageUrl = uploadResult.imageUrl;
           matchScore = uploadResult.matchScore;
           console.log('📤 Uploaded new product image');
+          
+          // Show upgrade feedback
+          if (uploadResult.message) {
+            toast({
+              title: uploadResult.imageUpgraded ? "Снимката е обновена" : "Снимка запазена",
+              description: uploadResult.message,
+            });
+          }
         } catch (error) {
           console.error('Image upload failed:', error);
         }

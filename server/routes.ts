@@ -635,43 +635,59 @@ Be precise with the brand and product name. If you can't read it clearly, return
       const currentBestImageId = product.bestImageId;
       let oldImageDeleted = false;
 
+      let imageUpgraded = false;
+      let upgradeMessage = '';
+      
       if (currentBestImageId) {
         const currentBestImage = await storage.getProductImageById(currentBestImageId);
         
         // If new image has higher score, replace the old one
         if (currentBestImage && 
             savedImage.matchScore !== null && 
-            currentBestImage.matchScore !== null &&
-            savedImage.matchScore > currentBestImage.matchScore) {
-          const objectStorageService = new ObjectStorageService();
+            currentBestImage.matchScore !== null) {
           
-          // Delete old image from Object Storage
-          try {
-            await objectStorageService.deleteObjectEntity(currentBestImage.imageUrl);
-            console.log(`🔄 Upgraded image for product ${productId}: ${currentBestImage.matchScore}% → ${savedImage.matchScore}%`);
-            oldImageDeleted = true;
-          } catch (error) {
-            console.error('Failed to delete old image from storage:', error);
-          }
+          if (savedImage.matchScore > currentBestImage.matchScore) {
+            const objectStorageService = new ObjectStorageService();
+            
+            // Delete old image from Object Storage
+            try {
+              await objectStorageService.deleteObjectEntity(currentBestImage.imageUrl);
+              console.log(`🔄 Upgraded image for product ${productId}: ${currentBestImage.matchScore}% → ${savedImage.matchScore}%`);
+              oldImageDeleted = true;
+              imageUpgraded = true;
+              upgradeMessage = `Снимката е подобрена (${currentBestImage.matchScore}% → ${savedImage.matchScore}%)`;
+            } catch (error) {
+              console.error('Failed to delete old image from storage:', error);
+            }
 
-          // Delete old image metadata from database
-          await storage.deleteProductImage(currentBestImageId);
-          
-          // Set new image as best
-          await storage.updateProductBestImage(productId, savedImage.id);
+            // Delete old image metadata from database
+            await storage.deleteProductImage(currentBestImageId);
+            
+            // Set new image as best
+            await storage.updateProductBestImage(productId, savedImage.id);
+          } else if (savedImage.matchScore === currentBestImage.matchScore) {
+            console.log(`📸 Image has same quality as existing (${savedImage.matchScore}%) - keeping current best image`);
+            upgradeMessage = `Снимката е със същото качество (${savedImage.matchScore}%)`;
+          } else {
+            console.log(`📸 Image quality lower than existing (${savedImage.matchScore}% < ${currentBestImage.matchScore}%) - keeping current best image`);
+            upgradeMessage = `Съществуващата снимка е по-добра (${currentBestImage.matchScore}% > ${savedImage.matchScore}%)`;
+          }
         }
       } else {
         // No best image yet, set this as best
         await storage.updateProductBestImage(productId, savedImage.id);
+        imageUpgraded = true;
+        upgradeMessage = 'Първа снимка за продукта';
       }
 
       res.json({
         success: true,
         image: savedImage,
+        imageUpgraded,
         highConfidence: isHighConfidence(result.matchScore),
-        message: result.matchScore >= 70 
+        message: upgradeMessage || (result.matchScore >= 70 
           ? 'Снимката е качествена и ясна' 
-          : 'Ниско качество - моля потвърдете продукта'
+          : 'Ниско качество - моля потвърдете продукта')
       });
 
     } catch (error) {

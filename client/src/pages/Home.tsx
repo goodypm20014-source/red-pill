@@ -11,8 +11,9 @@ import { uploadProductImage } from "@/lib/imageCompression";
 import { useToast } from "@/hooks/use-toast";
 import { useQuery } from "@tanstack/react-query";
 import { queryClient } from "@/lib/queryClient";
-import { Loader2, Database } from "lucide-react";
+import { Loader2, Database, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import type { Product } from "@shared/schema";
@@ -239,12 +240,14 @@ export default function Home() {
     }
   };
 
-  const handleManualSearch = async (manufacturer: string, productName: string) => {
+  const handleManualSearch = async (manufacturerOrQuery: string, productName?: string) => {
     try {
       setScanState("searching");
       
       // Combine manufacturer and product name for search
-      const searchQuery = [manufacturer, productName].filter(Boolean).join(' ');
+      const searchQuery = productName 
+        ? [manufacturerOrQuery, productName].filter(Boolean).join(' ')
+        : manufacturerOrQuery;
       
       // Layer 1: Simple fuzzy search in database (NOT OCR analysis)
       const searchResponse = await fetch(`/api/products/search?q=${encodeURIComponent(searchQuery)}`);
@@ -265,12 +268,19 @@ export default function Home() {
           return;
         }
         
+        // Fetch full product details with analysis
+        const productResponse = await fetch(`/api/products/${product.id}`);
+        if (!productResponse.ok) {
+          throw new Error('Failed to fetch product details');
+        }
+        const fullProduct = await productResponse.json();
+        
         setScanResult({
-          productName: product.name,
-          composition: product.composition,
+          productName: fullProduct.name,
+          composition: fullProduct.composition,
           confidence: 95,
-          productId: product.id,
-          analysis: null, // Will be loaded in analysis page
+          productId: fullProduct.id,
+          analysis: fullProduct.analysis || null,
         });
         
         setScanState("confirm");
@@ -555,6 +565,29 @@ export default function Home() {
           </div>
         )}
         
+        {/* Manual search input - always visible */}
+        <div className="w-full max-w-md mb-6">
+          <div className="relative">
+            <Input
+              type="text"
+              placeholder="Търси продукт по име (напр. Vitamin C, Магнезий)..."
+              className="pr-10"
+              disabled={scanState !== "idle"}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && e.currentTarget.value.trim()) {
+                  handleManualSearch(e.currentTarget.value.trim());
+                  e.currentTarget.value = '';
+                }
+              }}
+              data-testid="input-manual-search"
+            />
+            <Search className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+          </div>
+          <div className="text-xs text-muted-foreground text-center mt-2">
+            ИЛИ сканирайте етикета с бутона отдолу
+          </div>
+        </div>
+
         {/* Hidden file input for camera/upload */}
         <input
           ref={fileInputRef}

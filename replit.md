@@ -18,6 +18,11 @@ The frontend is built with React and TypeScript, using Vite. It employs Shadcn/u
 
 The backend utilizes Express.js on Node.js with TypeScript, providing RESTful APIs for OCR processing, product search, and analysis retrieval. It incorporates a multi-layer search strategy with translation and transliteration support. OCR processing is handled server-side using Tesseract.js. The system includes an intelligent search mechanism with translation-first (MyMemory API) and transliteration fallbacks, along with in-memory caching.
 
+**API Endpoints (Oct 2025):**
+- **`GET /api/products/:id`**: Returns product with embedded analysis data (overallRating, scores, narrative sections)
+- **`GET /api/analysis/:productId`**: Standalone endpoint for fetching analysis only
+- **`GET /api/products/search?q=`**: Search products by name (returns basic product info without analysis)
+
 ### Data Storage
 
 PostgreSQL with Drizzle ORM is used for data storage, defining typed schemas for products and analysis results. The system features a 4-layer search architecture:
@@ -50,7 +55,10 @@ External findings and vision-identified products are automatically saved to Post
 1. **Native Camera Menu** → HTML5 `capture="environment"` attribute opens native Android/iOS camera/gallery picker
 2. **Gemini Vision AI (Only)** → Directly recognizes product name from image (no Tesseract OCR pre-processing)
 3. **4-Layer Search** → Searches local DB, external APIs, transliteration matching
-4. **Manual Input** → If Vision fails, user can enter product name or trigger Deep Search
+4. **Manual Search Input** (NEW Oct 2025) → Direct search input field on home screen allows users to type product name and press Enter
+   - Triggers same 4-layer search as camera recognition
+   - Fetches full product details with analysis from `/api/products/:id`
+   - Displays analysis modal with complete ratings and detailed sections
 
 **Why Simplified?**
 - ✅ **Native UX**: System camera/gallery picker (no custom UI needed)

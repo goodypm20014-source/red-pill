@@ -120,16 +120,38 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Get product by ID
+  // Get product by ID with analysis
   app.get('/api/products/:id', async (req, res) => {
     try {
       const product = await storage.getProductById(req.params.id);
       if (!product) {
         return res.status(404).json({ error: 'Product not found' });
       }
-      res.json(product);
+      
+      // Get analysis if exists
+      const analysis = await storage.getAnalysisResult(product.id);
+      
+      res.json({
+        ...product,
+        analysis: analysis || null
+      });
     } catch (error) {
+      console.error('Error fetching product:', error);
       res.status(500).json({ error: 'Failed to fetch product' });
+    }
+  });
+  
+  // Get analysis by product ID (standalone endpoint)
+  app.get('/api/analysis/:productId', async (req, res) => {
+    try {
+      const analysis = await storage.getAnalysisResult(req.params.productId);
+      if (!analysis) {
+        return res.status(404).json({ error: 'Analysis not found' });
+      }
+      res.json(analysis);
+    } catch (error) {
+      console.error('Error fetching analysis:', error);
+      res.status(500).json({ error: 'Failed to fetch analysis' });
     }
   });
 

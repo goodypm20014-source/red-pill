@@ -258,8 +258,13 @@ export default function Home() {
         description: "Снимката на състава помага за по-точна идентификация на продукта.",
       });
     } else {
-      // Product found and confirmed - show analysis
-      setScanState("analysis");
+      // Product found and confirmed - close confirmation modal first, then show analysis
+      // Use intermediate state to close ConfirmationModal
+      setScanState("idle");
+      // After delay, open AnalysisModal (prevents Dialog layering conflict)
+      setTimeout(() => {
+        setScanState("analysis");
+      }, 150);
     }
   };
 

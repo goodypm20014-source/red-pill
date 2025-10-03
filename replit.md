@@ -6,33 +6,64 @@
 
 ## Recent Changes
 
-### Version 1.0.7 (October 3, 2025) - IN PROGRESS
+### Version 1.0.7 (October 3, 2025) - COMPLETED
 **Authentication & Monetization System:**
 
 1. **User Registration with SMS Verification**
-   - Email + Phone number registration
-   - 4-digit PIN code sent via SMS (valid 5 minutes)
-   - Auto-login after verification with session cookies
-   - Database schema: users, user_sessions, sms_verifications tables
+   - Email + Phone number registration flow
+   - 4-digit PIN code sent via SMS (SHA-256 hashed, 5-minute validity)
+   - Auto-login after verification with cookie-based sessions (30-day expiry)
+   - Database schema: users (phoneVerified flag), user_sessions, sms_verifications tables
+   - **Critical Fix:** User created AFTER SMS send succeeds (prevents orphaned accounts)
+   - **Cleanup Logic:** Verification record creation wrapped in try-catch with user deletion on failure
+   - **Idempotent Activation:** Verify endpoint updates existing user.phoneVerified (0→1), doesn't recreate user
 
-2. **Subscription Tiers & Feature Gating**
-   - **Free tier**: Camera scanning + AI analysis only
-   - **Paid tier**: Search, database browsing, all features
-   - Subscription managed via App Store/Play Store (in-app purchases)
-   - Server validates subscription status on every request
+2. **Frontend Authentication**
+   - AuthContext provides session state via GET /api/auth/session
+   - useAuth hook exposes: user, isAuthenticated, isPaidUser, logout, refreshSession
+   - AuthProvider wraps entire app in client/src/App.tsx
+   - RegisterPage component with two-step flow (input → PIN verification)
+   - Demo mode displays PIN in yellow banner when Twilio not configured
 
-3. **Simplified Landing Page**
-   - Logo at top
-   - Product counter
-   - Camera scan button (blue, primary action)
-   - Register/Login button
-   - Removed: Search bar, database browse from homepage
+3. **Subscription Tiers & Feature Gating**
+   - **Free tier**: Camera scanning + AI analysis ONLY
+   - **Paid tier**: Search, database browsing, all features (to be implemented)
+   - Subscription managed via App Store/Play Store in-app purchases (planned)
+   - isPaidUser flag available in AuthContext for conditional rendering
 
-4. **Twilio SMS Integration (Pending)**
-   - User declined Replit integration, needs manual setup
+4. **Simplified Landing Page**
+   - Logo at top, product counter, camera scan button (primary action)
+   - Register/Login button for unauthenticated users
+   - **Removed for free tier:** Search bar, database browse button
+   - Free users restricted to scanning workflow only
+
+5. **Twilio SMS Integration**
+   - Demo mode active (displays PIN in console/UI until credentials added)
    - Required secrets: TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_PHONE_NUMBER
-   - Demo mode active until credentials provided
-   - TODO: Add secrets via Replit Secrets panel
+   - server/sms-service.ts handles PIN generation, hashing, and SMS sending
+   - Production-ready: Add secrets via Replit Secrets panel to enable real SMS
+
+6. **Security Implementation**
+   - PIN codes hashed with SHA-256 before database storage
+   - Session tokens generated with nanoid(32) for cryptographic randomness
+   - Cookie-based sessions with httpOnly, secure (production), sameSite: 'lax'
+   - Max 5 PIN verification attempts per SMS (prevents brute force)
+   - SMS verification expires after 5 minutes
+
+7. **Storage Methods Added**
+   - createUser, getUserById, getUserByEmail, getUserByPhone
+   - updateUserPhoneVerification (activates account after PIN verify)
+   - updateUserLastLogin, updateUserSubscription
+   - deleteUser (cleanup orphaned accounts on SMS/verification failures)
+   - createSession, getSessionByToken, deleteSession
+   - createSmsVerification, getSmsVerificationByPhone, updateSmsVerificationAttempts, markSmsVerificationAsVerified
+
+8. **E2E Test Coverage**
+   - Complete registration flow validated (email/phone → SMS PIN → verification → auto-login)
+   - Database state verified at each step (phoneVerified: 0→1)
+   - Session authentication confirmed via GET /api/auth/session
+   - Feature gating verified (no search/browse for free tier)
+   - Logout flow tested (session cleared, UI updated)
 
 ### Version 1.0.6 (October 3, 2025)
 **Product Image Display & Performance Optimization:**

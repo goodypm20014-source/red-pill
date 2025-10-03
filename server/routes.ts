@@ -104,28 +104,46 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const pinCode = smsService.generatePinCode();
       const pinHash = smsService.hashPinCode(pinCode);
       
-      // Create SMS verification record
-      const expiresAt = new Date();
-      expiresAt.setMinutes(expiresAt.getMinutes() + 5); // 5 minutes validity
-      
-      await storage.createSmsVerification({
-        phoneNumber: formattedPhone,
-        pinCode: pinHash,
-        expiresAt,
-        verified: 0,
-        attemptsCount: 0
-      });
-      
-      // Send SMS
+      // Send SMS FIRST (before creating user/verification records)
+      // This prevents orphaned records if SMS fails
       const smsResult = await smsService.sendVerificationSms(formattedPhone, pinCode);
       
       if (!smsResult.success) {
         return res.status(500).json({ error: 'Failed to send SMS verification code' });
       }
       
+      // SMS sent successfully - now create user record
+      const user = await storage.createUser({
+        email,
+        phoneNumber: formattedPhone,
+        phoneVerified: 0, // Not verified yet
+        subscriptionTier: 'free',
+        subscriptionExpiresAt: null
+      });
+      
+      // Create SMS verification record (after user creation succeeds)
+      const expiresAt = new Date();
+      expiresAt.setMinutes(expiresAt.getMinutes() + 5); // 5 minutes validity
+      
+      try {
+        await storage.createSmsVerification({
+          phoneNumber: formattedPhone,
+          pinCode: pinHash,
+          expiresAt,
+          verified: 0,
+          attemptsCount: 0
+        });
+      } catch (verifyError) {
+        // Cleanup: Delete user if verification record creation fails
+        console.error('Failed to create verification record:', verifyError);
+        await storage.deleteUser(user.id);
+        return res.status(500).json({ error: 'Failed to create verification record' });
+      }
+      
       // Return response (include demoPin only in demo mode)
       res.json({
         success: true,
+        userId: user.id,
         phoneNumber: formattedPhone,
         demoMode: !!smsResult.demoPin,
         demoPin: smsResult.demoPin, // Only present in demo mode
@@ -182,14 +200,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
         });
       }
       
-      // PIN verified! Create user account
-      const user = await storage.createUser({
-        email,
-        phoneNumber: formattedPhone,
-        phoneVerified: 1,
-        subscriptionTier: 'free',
-        subscriptionExpiresAt: null
-      });
+      // PIN verified! Get existing user (created during registration)
+      let user = await storage.getUserByPhone(formattedPhone);
+      if (!user) {
+        return res.status(400).json({ error: 'User account not found. Please register again.' });
+      }
+      
+      // Activate user account by marking phone as verified
+      await storage.updateUserPhoneVerification(user.id, 1);
       
       // Mark verification as complete
       await storage.markSmsVerificationAsVerified(verification.id);

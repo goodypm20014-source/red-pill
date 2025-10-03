@@ -41,6 +41,8 @@ export interface IStorage {
   getUserByPhone(phoneNumber: string): Promise<User | undefined>;
   updateUserLastLogin(userId: string): Promise<void>;
   updateUserSubscription(userId: string, tier: string, expiresAt: Date | null): Promise<void>;
+  updateUserPhoneVerification(userId: string, phoneVerified: number): Promise<void>;
+  deleteUser(userId: string): Promise<void>;
   
   // Session methods
   createSession(session: Omit<UserSession, 'id' | 'createdAt'>): Promise<UserSession>;
@@ -256,6 +258,14 @@ export class MemStorage implements IStorage {
   }
   
   async updateUserSubscription(userId: string, tier: string, expiresAt: Date | null): Promise<void> {
+    // No-op
+  }
+  
+  async updateUserPhoneVerification(userId: string, phoneVerified: number): Promise<void> {
+    // No-op
+  }
+  
+  async deleteUser(userId: string): Promise<void> {
     // No-op
   }
   
@@ -546,6 +556,16 @@ export class PostgreStorage implements IStorage {
         subscriptionExpiresAt: expiresAt
       })
       .where(eq(users.id, userId));
+  }
+  
+  async updateUserPhoneVerification(userId: string, phoneVerified: number): Promise<void> {
+    await db.update(users)
+      .set({ phoneVerified })
+      .where(eq(users.id, userId));
+  }
+  
+  async deleteUser(userId: string): Promise<void> {
+    await db.delete(users).where(eq(users.id, userId));
   }
   
   // Session methods

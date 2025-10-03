@@ -13,8 +13,17 @@ import { computeDHash } from "@/lib/perceptual-hash";
 import { useToast } from "@/hooks/use-toast";
 import { useQuery } from "@tanstack/react-query";
 import { queryClient } from "@/lib/queryClient";
-import { Loader2, Database } from "lucide-react";
+import { Loader2, Database, LogOut, User as UserIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useAuth } from "@/lib/auth-context";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 type ScanState = 
   | { type: "idle" }
@@ -47,6 +56,7 @@ export default function Home() {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [ocrTextForUpload, setOcrTextForUpload] = useState<string>("");
   const { toast } = useToast();
+  const { user, isAuthenticated, logout } = useAuth();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Load database stats
@@ -728,14 +738,37 @@ export default function Home() {
               )}
             </div>
             
-            <Button
-              variant="outline"
-              className="w-full max-w-xs"
-              onClick={() => window.location.href = "/register"}
-              data-testid="button-register"
-            >
-              Регистрация / Влизане
-            </Button>
+            {isAuthenticated && user ? (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    variant="outline"
+                    className="w-full max-w-xs"
+                    data-testid="button-user-menu"
+                  >
+                    <UserIcon className="mr-2 h-4 w-4" />
+                    Здравей, {user.name || user.email}!
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="center" className="w-56">
+                  <DropdownMenuLabel>Моят акаунт</DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={() => logout()} data-testid="button-logout">
+                    <LogOut className="mr-2 h-4 w-4" />
+                    Изход
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : (
+              <Button
+                variant="outline"
+                className="w-full max-w-xs"
+                onClick={() => window.location.href = "/register"}
+                data-testid="button-register"
+              >
+                Регистрация / Влизане
+              </Button>
+            )}
           </div>
         )}
       </main>

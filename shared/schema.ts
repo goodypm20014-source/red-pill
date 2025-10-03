@@ -87,3 +87,48 @@ export const productImages = pgTable("product_images", {
 export const insertProductImageSchema = createInsertSchema(productImages).omit({ id: true, createdAt: true });
 export type InsertProductImage = z.infer<typeof insertProductImageSchema>;
 export type ProductImage = typeof productImages.$inferSelect;
+
+// Users schema for authentication
+export const users = pgTable("users", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  email: text("email").notNull().unique(),
+  phoneNumber: text("phone_number").notNull().unique(), // E.164 format: +359...
+  phoneVerified: integer("phone_verified").notNull().default(0), // 0 = not verified, 1 = verified
+  subscriptionTier: text("subscription_tier").notNull().default("free"), // 'free' or 'paid'
+  subscriptionExpiresAt: timestamp("subscription_expires_at"), // null for free tier
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  lastLoginAt: timestamp("last_login_at"),
+});
+
+export const insertUserSchema = createInsertSchema(users).omit({ id: true, createdAt: true, lastLoginAt: true });
+export type InsertUser = z.infer<typeof insertUserSchema>;
+export type User = typeof users.$inferSelect;
+
+// User sessions for auto-login
+export const userSessions = pgTable("user_sessions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  sessionToken: text("session_token").notNull().unique(),
+  expiresAt: timestamp("expires_at").notNull(),
+  deviceInfo: text("device_info"), // User agent
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export const insertUserSessionSchema = createInsertSchema(userSessions).omit({ id: true, createdAt: true });
+export type InsertUserSession = z.infer<typeof insertUserSessionSchema>;
+export type UserSession = typeof userSessions.$inferSelect;
+
+// SMS verifications for PIN codes
+export const smsVerifications = pgTable("sms_verifications", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  phoneNumber: text("phone_number").notNull(), // E.164 format
+  pinCode: text("pin_code").notNull(), // 4-digit hashed PIN
+  attemptsCount: integer("attempts_count").notNull().default(0),
+  verified: integer("verified").notNull().default(0), // 0 = pending, 1 = verified
+  expiresAt: timestamp("expires_at").notNull(), // 5 minutes from creation
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export const insertSmsVerificationSchema = createInsertSchema(smsVerifications).omit({ id: true, createdAt: true });
+export type InsertSmsVerification = z.infer<typeof insertSmsVerificationSchema>;
+export type SmsVerification = typeof smsVerifications.$inferSelect;

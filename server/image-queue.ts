@@ -23,7 +23,10 @@ class ImageQueue {
     this.queue.push(job);
     
     if (!this.isProcessing) {
-      this.processQueue();
+      this.processQueue().catch(error => {
+        console.error('❌ Queue processing error:', error);
+        this.isProcessing = false;
+      });
     }
   }
 

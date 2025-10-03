@@ -13,6 +13,13 @@ interface Product {
   composition: string;
   isMedicine: number;
   createdAt: Date;
+  bestImageId: string | null;
+}
+
+interface ProductImage {
+  id: string;
+  imageUrl: string;
+  matchScore: number;
 }
 
 export default function ProductsPage() {
@@ -94,15 +101,34 @@ export default function ProductsPage() {
               </Card>
             ) : (
               filteredProducts.map((product) => (
-                <Card key={product.id} className="hover-elevate">
-                  <CardHeader>
-                    <CardTitle className="text-base">{product.name}</CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <p className="text-sm text-muted-foreground line-clamp-2">
-                      {product.composition}
-                    </p>
-                  </CardContent>
+                <Card 
+                  key={product.id} 
+                  className="hover-elevate cursor-pointer transition-all"
+                  onClick={() => setLocation(`/product/${product.id}`)}
+                  data-testid={`card-product-${product.id}`}
+                >
+                  <div className="flex gap-4 p-4">
+                    {product.bestImageId ? (
+                      <img
+                        src={`/api/product-images/${product.bestImageId}`}
+                        alt={product.name}
+                        className="w-20 h-20 object-cover rounded-md flex-shrink-0"
+                        onError={(e) => {
+                          (e.target as HTMLImageElement).style.display = 'none';
+                        }}
+                      />
+                    ) : (
+                      <div className="w-20 h-20 bg-muted rounded-md flex items-center justify-center flex-shrink-0">
+                        <span className="text-muted-foreground text-xs">Няма снимка</span>
+                      </div>
+                    )}
+                    <div className="flex-1 min-w-0">
+                      <h3 className="font-semibold text-base mb-1">{product.name}</h3>
+                      <p className="text-sm text-muted-foreground line-clamp-2">
+                        {product.composition}
+                      </p>
+                    </div>
+                  </div>
                 </Card>
               ))
             )}

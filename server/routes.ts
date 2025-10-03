@@ -403,6 +403,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Serve product images (proxy from object storage)
+  app.get('/api/product-images/:imageId', async (req, res) => {
+    try {
+      const { imageId } = req.params;
+      const image = await storage.getProductImageById(imageId);
+      
+      if (!image || !image.imageUrl) {
+        return res.status(404).json({ error: 'Image not found' });
+      }
+      
+      // Redirect to actual image URL (object storage)
+      res.redirect(image.imageUrl);
+    } catch (error) {
+      res.status(500).json({ error: 'Failed to fetch image' });
+    }
+  });
+
   // Find similar products (potential duplicates)
   // Supports two modes:
   // 1. By product ID: ?productId=XXX → retrieves product + composition from DB

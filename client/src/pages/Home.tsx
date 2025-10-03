@@ -135,6 +135,9 @@ export default function Home() {
       const visionResult = await visionScanImage(file);
       const recognizedProductName = visionResult.visionData?.name || "Не е разпознат";
       
+      console.log('🔍 Vision Result:', visionResult);
+      console.log('🧪 Ingredients detected?', visionResult.visionData?.ingredientsDetected);
+      
       // Show recognized name
       setRecognizedName(recognizedProductName);
       setScanState({ type: "recognized", name: recognizedProductName });
@@ -151,8 +154,8 @@ export default function Home() {
         return;
       }
       
-      // Check if ingredients were detected
-      const ingredientsDetected = visionResult.visionData?.ingredientsDetected !== false;
+      // Check if ingredients were detected (strict check - must be explicitly true)
+      const ingredientsDetected = visionResult.visionData?.ingredientsDetected === true;
       
       if (visionResult.found && visionResult.product) {
         // Product found in database

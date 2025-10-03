@@ -1,4 +1,4 @@
-import { type Product, type AnalysisResult, type ProductImage, products, analysisResults, productImages } from "@shared/schema";
+import { type Product, type AnalysisResult, type ProductImage, type User, type UserSession, type SmsVerification, products, analysisResults, productImages, users, userSessions, smsVerifications } from "@shared/schema";
 import * as fs from 'fs';
 import * as path from 'path';
 import { fuzzyMatch, generateSearchVariations } from './utils/transliteration';
@@ -33,6 +33,25 @@ export interface IStorage {
   getBestProductImages(productIds: string[]): Promise<Map<string, ProductImage>>;
   updateProductBestImage(productId: string, imageId: string): Promise<void>;
   deleteProductImage(imageId: string): Promise<void>;
+  
+  // User auth methods
+  createUser(user: Omit<User, 'id' | 'createdAt' | 'lastLoginAt'>): Promise<User>;
+  getUserById(userId: string): Promise<User | undefined>;
+  getUserByEmail(email: string): Promise<User | undefined>;
+  getUserByPhone(phoneNumber: string): Promise<User | undefined>;
+  updateUserLastLogin(userId: string): Promise<void>;
+  updateUserSubscription(userId: string, tier: string, expiresAt: Date | null): Promise<void>;
+  
+  // Session methods
+  createSession(session: Omit<UserSession, 'id' | 'createdAt'>): Promise<UserSession>;
+  getSessionByToken(token: string): Promise<UserSession | undefined>;
+  deleteSession(sessionId: string): Promise<void>;
+  
+  // SMS verification methods
+  createSmsVerification(verification: Omit<SmsVerification, 'id' | 'createdAt'>): Promise<SmsVerification>;
+  getSmsVerificationByPhone(phoneNumber: string): Promise<SmsVerification | undefined>;
+  updateSmsVerificationAttempts(verificationId: string, attempts: number): Promise<void>;
+  markSmsVerificationAsVerified(verificationId: string): Promise<void>;
 }
 
 export class MemStorage implements IStorage {
@@ -212,6 +231,61 @@ export class MemStorage implements IStorage {
   }
 
   async deleteProductImage(imageId: string): Promise<void> {
+    // No-op
+  }
+  
+  // User auth methods (stub - not used in production)
+  async createUser(user: Omit<User, 'id' | 'createdAt' | 'lastLoginAt'>): Promise<User> {
+    throw new Error("User auth not supported in MemStorage");
+  }
+  
+  async getUserById(userId: string): Promise<User | undefined> {
+    return undefined;
+  }
+  
+  async getUserByEmail(email: string): Promise<User | undefined> {
+    return undefined;
+  }
+  
+  async getUserByPhone(phoneNumber: string): Promise<User | undefined> {
+    return undefined;
+  }
+  
+  async updateUserLastLogin(userId: string): Promise<void> {
+    // No-op
+  }
+  
+  async updateUserSubscription(userId: string, tier: string, expiresAt: Date | null): Promise<void> {
+    // No-op
+  }
+  
+  // Session methods (stub)
+  async createSession(session: Omit<UserSession, 'id' | 'createdAt'>): Promise<UserSession> {
+    throw new Error("Sessions not supported in MemStorage");
+  }
+  
+  async getSessionByToken(token: string): Promise<UserSession | undefined> {
+    return undefined;
+  }
+  
+  async deleteSession(sessionId: string): Promise<void> {
+    // No-op
+  }
+  
+  // SMS verification methods (stub)
+  async createSmsVerification(verification: Omit<SmsVerification, 'id' | 'createdAt'>): Promise<SmsVerification> {
+    throw new Error("SMS verification not supported in MemStorage");
+  }
+  
+  async getSmsVerificationByPhone(phoneNumber: string): Promise<SmsVerification | undefined> {
+    return undefined;
+  }
+  
+  async updateSmsVerificationAttempts(verificationId: string, attempts: number): Promise<void> {
+    // No-op
+  }
+  
+  async markSmsVerificationAsVerified(verificationId: string): Promise<void> {
     // No-op
   }
 }
@@ -436,6 +510,84 @@ export class PostgreStorage implements IStorage {
 
   async deleteProductImage(imageId: string): Promise<void> {
     await db.delete(productImages).where(eq(productImages.id, imageId));
+  }
+  
+  // User auth methods
+  async createUser(user: Omit<User, 'id' | 'createdAt' | 'lastLoginAt'>): Promise<User> {
+    const result = await db.insert(users).values(user).returning();
+    return result[0];
+  }
+  
+  async getUserById(userId: string): Promise<User | undefined> {
+    const result = await db.select().from(users).where(eq(users.id, userId));
+    return result[0];
+  }
+  
+  async getUserByEmail(email: string): Promise<User | undefined> {
+    const result = await db.select().from(users).where(eq(users.email, email));
+    return result[0];
+  }
+  
+  async getUserByPhone(phoneNumber: string): Promise<User | undefined> {
+    const result = await db.select().from(users).where(eq(users.phoneNumber, phoneNumber));
+    return result[0];
+  }
+  
+  async updateUserLastLogin(userId: string): Promise<void> {
+    await db.update(users)
+      .set({ lastLoginAt: new Date() })
+      .where(eq(users.id, userId));
+  }
+  
+  async updateUserSubscription(userId: string, tier: string, expiresAt: Date | null): Promise<void> {
+    await db.update(users)
+      .set({ 
+        subscriptionTier: tier,
+        subscriptionExpiresAt: expiresAt
+      })
+      .where(eq(users.id, userId));
+  }
+  
+  // Session methods
+  async createSession(session: Omit<UserSession, 'id' | 'createdAt'>): Promise<UserSession> {
+    const result = await db.insert(userSessions).values(session).returning();
+    return result[0];
+  }
+  
+  async getSessionByToken(token: string): Promise<UserSession | undefined> {
+    const result = await db.select().from(userSessions).where(eq(userSessions.sessionToken, token));
+    return result[0];
+  }
+  
+  async deleteSession(sessionId: string): Promise<void> {
+    await db.delete(userSessions).where(eq(userSessions.id, sessionId));
+  }
+  
+  // SMS verification methods
+  async createSmsVerification(verification: Omit<SmsVerification, 'id' | 'createdAt'>): Promise<SmsVerification> {
+    const result = await db.insert(smsVerifications).values(verification).returning();
+    return result[0];
+  }
+  
+  async getSmsVerificationByPhone(phoneNumber: string): Promise<SmsVerification | undefined> {
+    const result = await db.select()
+      .from(smsVerifications)
+      .where(eq(smsVerifications.phoneNumber, phoneNumber))
+      .orderBy(sql`${smsVerifications.createdAt} DESC`)
+      .limit(1);
+    return result[0];
+  }
+  
+  async updateSmsVerificationAttempts(verificationId: string, attempts: number): Promise<void> {
+    await db.update(smsVerifications)
+      .set({ attemptsCount: attempts })
+      .where(eq(smsVerifications.id, verificationId));
+  }
+  
+  async markSmsVerificationAsVerified(verificationId: string): Promise<void> {
+    await db.update(smsVerifications)
+      .set({ verified: 1 })
+      .where(eq(smsVerifications.id, verificationId));
   }
 
   async searchProductsByImageHash(queryHash: string, maxDistance: number = 8): Promise<Array<{

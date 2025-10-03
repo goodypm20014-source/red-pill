@@ -6,6 +6,34 @@
 
 ## Recent Changes
 
+### Version 1.0.7 (October 3, 2025) - IN PROGRESS
+**Authentication & Monetization System:**
+
+1. **User Registration with SMS Verification**
+   - Email + Phone number registration
+   - 4-digit PIN code sent via SMS (valid 5 minutes)
+   - Auto-login after verification with session cookies
+   - Database schema: users, user_sessions, sms_verifications tables
+
+2. **Subscription Tiers & Feature Gating**
+   - **Free tier**: Camera scanning + AI analysis only
+   - **Paid tier**: Search, database browsing, all features
+   - Subscription managed via App Store/Play Store (in-app purchases)
+   - Server validates subscription status on every request
+
+3. **Simplified Landing Page**
+   - Logo at top
+   - Product counter
+   - Camera scan button (blue, primary action)
+   - Register/Login button
+   - Removed: Search bar, database browse from homepage
+
+4. **Twilio SMS Integration (Pending)**
+   - User declined Replit integration, needs manual setup
+   - Required secrets: TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_PHONE_NUMBER
+   - Demo mode active until credentials provided
+   - TODO: Add secrets via Replit Secrets panel
+
 ### Version 1.0.6 (October 3, 2025)
 **Product Image Display & Performance Optimization:**
 

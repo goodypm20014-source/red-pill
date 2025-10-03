@@ -393,6 +393,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Get all products (for database browsing - paid users only)
+  app.get('/api/products/all', async (req, res) => {
+    try {
+      const products = await storage.getAllProducts();
+      res.json(products);
+    } catch (error) {
+      res.status(500).json({ error: 'Failed to fetch products' });
+    }
+  });
+
   // Find similar products (potential duplicates)
   // Supports two modes:
   // 1. By product ID: ?productId=XXX → retrieves product + composition from DB

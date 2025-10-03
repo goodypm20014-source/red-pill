@@ -5,6 +5,7 @@ interface User {
   id: string;
   email: string;
   phoneNumber: string;
+  name: string;
   subscriptionTier: string;
   subscriptionExpiresAt: Date | null;
 }

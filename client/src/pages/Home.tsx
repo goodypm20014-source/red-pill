@@ -13,9 +13,10 @@ import { computeDHash } from "@/lib/perceptual-hash";
 import { useToast } from "@/hooks/use-toast";
 import { useQuery } from "@tanstack/react-query";
 import { queryClient } from "@/lib/queryClient";
-import { Loader2, Database, LogOut, User as UserIcon } from "lucide-react";
+import { Loader2, Database, LogOut, User as UserIcon, List } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth-context";
+import { useLocation } from "wouter";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -56,7 +57,8 @@ export default function Home() {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [ocrTextForUpload, setOcrTextForUpload] = useState<string>("");
   const { toast } = useToast();
-  const { user, isAuthenticated, logout } = useAuth();
+  const { user, isAuthenticated, isPaidUser, logout } = useAuth();
+  const [, setLocation] = useLocation();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Load database stats
@@ -642,15 +644,27 @@ export default function Home() {
         </div>
       </header>
 
-      {/* Simple product counter (non-interactive) */}
+      {/* Product counter with browse button for paid users */}
       {stats?.productsCount !== undefined && (
-        <div className="flex justify-center py-2">
+        <div className="flex flex-col items-center gap-2 py-2">
           <div className="text-sm text-muted-foreground flex items-center gap-2">
             <Database className="w-4 h-4" />
             <span data-testid="text-products-count">
               {stats.productsCount.toLocaleString('bg-BG')} продукта в базата
             </span>
           </div>
+          {isPaidUser && (
+            <Button
+              variant="default"
+              size="sm"
+              onClick={() => setLocation('/products')}
+              data-testid="button-browse-database"
+              className="gap-2"
+            >
+              <List className="w-4 h-4" />
+              Разгледай базата данни
+            </Button>
+          )}
         </div>
       )}
 

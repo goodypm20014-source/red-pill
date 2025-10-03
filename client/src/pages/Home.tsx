@@ -83,50 +83,54 @@ export default function Home() {
       const clientImagePreview = URL.createObjectURL(file);
       
       // STEP 1: Try perceptual hash matching FIRST (saves AI credits!)
-      console.log('🔍 Computing image hash for local matching...');
-      const imageHash = await computeDHash(file);
-      
-      const hashResponse = await fetch('/api/images/search-by-hash', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ hash: imageHash, maxDistance: 8 })
-      });
-      
-      if (hashResponse.ok) {
-        const hashResult = await hashResponse.json();
+      try {
+        console.log('🔍 Computing image hash for local matching...');
+        const imageHash = await computeDHash(file);
         
-        if (hashResult.found && hashResult.confidence === 'strong') {
-          // Strong hash match found! Skip AI Vision entirely
-          console.log(`✅ Local hash match found! Distance: ${hashResult.distance}, Product: ${hashResult.product.name}`);
+        const hashResponse = await fetch('/api/images/search-by-hash', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ hash: imageHash, maxDistance: 8 })
+        });
+        
+        if (hashResponse.ok) {
+          const hashResult = await hashResponse.json();
           
-          setRecognizedName(hashResult.product.name);
-          setScanState({ type: "recognized", name: hashResult.product.name });
-          await new Promise(resolve => setTimeout(resolve, 1500));
-          
-          // Get analysis
-          const analysisResponse = await fetch(`/api/analysis/${hashResult.product.id}`);
-          const analysis = analysisResponse.ok ? await analysisResponse.json() : null;
-          
-          // Transition with cleanup
-          setScanState({ type: "idle" });
-          await new Promise(resolve => setTimeout(resolve, 150));
-          setScanState({
-            type: "confirm",
-            result: {
-              id: nanoid(),
-              productName: hashResult.product.name,
-              composition: hashResult.product.composition,
-              confidence: 95,
-              productId: hashResult.product.id,
-              analysis,
-              imageUrl: clientImagePreview, // Use client image (before processing)
-              matchScore: hashResult.image.matchScore,
-            }
-          });
-          return;
-        } else {
-          console.log('❌ No strong hash match, proceeding to AI Vision...');
+          if (hashResult.found && hashResult.confidence === 'strong') {
+            // Strong hash match found! Skip AI Vision entirely
+            console.log(`✅ Local hash match found! Distance: ${hashResult.distance}, Product: ${hashResult.product.name}`);
+            
+            setRecognizedName(hashResult.product.name);
+            setScanState({ type: "recognized", name: hashResult.product.name });
+            await new Promise(resolve => setTimeout(resolve, 1500));
+            
+            // Get analysis
+            const analysisResponse = await fetch(`/api/analysis/${hashResult.product.id}`);
+            const analysis = analysisResponse.ok ? await analysisResponse.json() : null;
+            
+            // Transition with cleanup
+            setScanState({ type: "idle" });
+            await new Promise(resolve => setTimeout(resolve, 150));
+            setScanState({
+              type: "confirm",
+              result: {
+                id: nanoid(),
+                productName: hashResult.product.name,
+                composition: hashResult.product.composition,
+                confidence: 95,
+                productId: hashResult.product.id,
+                analysis,
+                imageUrl: clientImagePreview, // Use client image (before processing)
+                matchScore: hashResult.image.matchScore,
+              }
+            });
+            return;
+          } else {
+            console.log('❌ No strong hash match, proceeding to AI Vision...');
+          }
         }
+      } catch (hashError) {
+        console.log('⚠️ Hash matching failed, proceeding to AI Vision...', hashError);
       }
       
       // STEP 2: No hash match - use Gemini Vision (costs credits)

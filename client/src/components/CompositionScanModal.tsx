@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import {
   Dialog,
   DialogContent,
@@ -23,8 +24,15 @@ export default function CompositionScanModal({
   productName,
   imageUrl,
 }: CompositionScanModalProps) {
+  // Scroll to top when modal opens
+  useEffect(() => {
+    if (open) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, [open]);
+
   return (
-    <Dialog open={open} onOpenChange={(isOpen) => !isOpen && onClose()}>
+    <Dialog open={open} onOpenChange={(isOpen) => !isOpen && onClose()} modal={true}>
       <DialogContent className="sm:max-w-md" data-testid="modal-composition-scan">
         <DialogHeader>
           <DialogTitle>Съставките не са видими</DialogTitle>

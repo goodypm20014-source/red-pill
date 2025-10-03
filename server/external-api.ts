@@ -174,7 +174,11 @@ export async function searchOpenFoodFacts(query: string): Promise<Product | null
         ...queryVariations, // Transliteration variants (fallback)
         offProduct.product_name.toLowerCase(),
         ...(offProduct.brands?.toLowerCase().split(/\s+/) || [])
-      ].filter((term, index, arr) => arr.indexOf(term) === index) // Remove duplicates
+      ].filter((term, index, arr) => arr.indexOf(term) === index), // Remove duplicates
+      bestImageId: null,
+      imagesCount: 0,
+      isMedicine: 0,
+      createdAt: new Date()
     };
     
     return product;

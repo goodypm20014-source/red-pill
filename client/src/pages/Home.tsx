@@ -64,6 +64,9 @@ export default function Home() {
       setRecognizedName("");
       setSelectedFile(file);
       
+      // Create temporary blob URL for client image preview (before processing)
+      const clientImagePreview = URL.createObjectURL(file);
+      
       // STEP 1: Try perceptual hash matching FIRST (saves AI credits!)
       console.log('🔍 Computing image hash for local matching...');
       const imageHash = await computeDHash(file);
@@ -101,7 +104,7 @@ export default function Home() {
               confidence: 95,
               productId: hashResult.product.id,
               analysis,
-              imageUrl: hashResult.image.imageUrl,
+              imageUrl: clientImagePreview, // Use client image (before processing)
               matchScore: hashResult.image.matchScore,
             }
           });
@@ -178,7 +181,7 @@ export default function Home() {
             confidence: 95,
             productId: visionResult.product.id,
             analysis: visionResult.analysis,
-            imageUrl,
+            imageUrl: clientImagePreview, // Use client image (before processing)
             matchScore,
           }
         });
@@ -195,6 +198,7 @@ export default function Home() {
             composition: "",
             confidence: 0,
             productId: undefined,
+            imageUrl: clientImagePreview, // Use client image (before processing)
           }
         });
         return;
@@ -375,6 +379,7 @@ export default function Home() {
             confidence: 95,
             productId: product.id,
             analysis: null, // Analysis will be loaded after confirmation
+            imageUrl: selectedFile ? URL.createObjectURL(selectedFile) : undefined,
           }
         });
         return;
@@ -413,6 +418,7 @@ export default function Home() {
             confidence: 85, // Slightly lower confidence for online results
             productId: onlineResult.product.id,
             analysis: onlineResult.analysis,
+            imageUrl: selectedFile ? URL.createObjectURL(selectedFile) : undefined,
           }
         });
     } catch (error) {
@@ -540,7 +546,7 @@ export default function Home() {
           confidence: 90,
           productId: result.product.id,
           analysis: result.analysis,
-          imageUrl,
+          imageUrl: selectedFile ? URL.createObjectURL(selectedFile) : undefined,
           matchScore,
         }
       });

@@ -77,11 +77,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // POST /api/auth/register - Initiate registration with SMS verification
   app.post('/api/auth/register', async (req, res) => {
     try {
-      const { email, phoneNumber } = req.body;
+      const { email, phoneNumber, name, gender, city, country } = req.body;
       
       // Validate input
-      if (!email || !phoneNumber) {
-        return res.status(400).json({ error: 'Email and phone number are required' });
+      if (!email || !phoneNumber || !name || !gender || !city || !country) {
+        return res.status(400).json({ error: 'All fields are required: email, phone, name, gender, city, country' });
       }
       
       // Format phone number
@@ -117,6 +117,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const user = await storage.createUser({
         email,
         phoneNumber: formattedPhone,
+        name,
+        gender,
+        city,
+        country,
         phoneVerified: 0, // Not verified yet
         subscriptionTier: 'free',
         subscriptionExpiresAt: null
@@ -210,6 +214,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Activate user account by marking phone as verified
       await storage.updateUserPhoneVerification(user.id, 1);
       
+      // Upgrade user to paid tier (first-time registration gets paid access)
+      const expirationDate = new Date();
+      expirationDate.setFullYear(expirationDate.getFullYear() + 1); // 1 year paid access
+      await storage.updateUserSubscription(user.id, 'paid', expirationDate);
+      
       // Mark verification as complete
       await storage.markSmsVerificationAsVerified(verification.id);
       
@@ -283,6 +292,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         user: {
           id: user.id,
           email: user.email,
+          name: user.name,
           phoneNumber: user.phoneNumber,
           subscriptionTier: user.subscriptionTier,
           subscriptionExpiresAt: user.subscriptionExpiresAt

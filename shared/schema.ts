@@ -96,6 +96,13 @@ export const users = pgTable("users", {
   email: text("email").notNull().unique(),
   phoneNumber: text("phone_number").notNull().unique(), // E.164 format: +359...
   phoneVerified: integer("phone_verified").notNull().default(0), // 0 = not verified, 1 = verified
+  
+  // Health profile data
+  name: text("name").notNull(),
+  gender: text("gender").notNull(), // 'male', 'female', 'other'
+  city: text("city").notNull(),
+  country: text("country").notNull(),
+  
   subscriptionTier: text("subscription_tier").notNull().default("free"), // 'free' or 'paid'
   subscriptionExpiresAt: timestamp("subscription_expires_at"), // null for free tier
   createdAt: timestamp("created_at").notNull().defaultNow(),

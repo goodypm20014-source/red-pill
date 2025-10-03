@@ -719,17 +719,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Prepare prompt
       const prompt = `Analyze this supplement product image and extract:
 1. Product brand and name (exact text)
-2. Key active ingredients with dosages
+2. Key active ingredients with dosages (if visible)
 3. Product type (capsules, tablets, powder, etc.)
 
 Return ONLY a JSON object with this structure:
 {
   "name": "Brand Product Name",
-  "ingredients": "Ingredient 1 (dosage), Ingredient 2 (dosage)...",
-  "type": "capsules/tablets/powder"
+  "ingredients": "Ingredient 1 (dosage), Ingredient 2 (dosage)..." OR null if not visible,
+  "type": "capsules/tablets/powder",
+  "ingredientsDetected": true/false (whether you can see the ingredients list)
 }
 
-Be precise with the brand and product name. If you can't read it clearly, return null.`;
+Be precise with the brand and product name. If you can't read it clearly, return null.
+If ingredients are NOT visible on this image, set "ingredients": null and "ingredientsDetected": false.`;
 
       // Call Gemini Vision API with RETRY LOGIC (3 attempts with exponential backoff)
       const result = await retryGeminiCall(async () => {
@@ -822,12 +824,18 @@ Be precise with the brand and product name. If you can't read it clearly, return
           console.log(`📸 Best image found:`, bestImage ? bestImage.imageUrl : 'undefined');
         }
 
+        // Check if we need a second scan for ingredients
+        const ingredientsDetected = visionData.ingredientsDetected !== false && 
+                                   !!visionData.ingredients;
+
         return res.json({
           found: true,
           product: exactMatch,
           analysis,
           source: 'vision_api',
           visionData,
+          ingredientsDetected,
+          needsCompositionScan: !ingredientsDetected,
           bestImage: bestImage ? {
             imageUrl: bestImage.imageUrl,
             matchScore: bestImage.matchScore || undefined

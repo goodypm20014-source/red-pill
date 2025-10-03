@@ -13,7 +13,7 @@ import { computeDHash } from "@/lib/perceptual-hash";
 import { useToast } from "@/hooks/use-toast";
 import { useQuery } from "@tanstack/react-query";
 import { queryClient } from "@/lib/queryClient";
-import { Loader2, Database, Search } from "lucide-react";
+import { Loader2, Database, Search, Pill } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
@@ -848,16 +848,18 @@ export default function Home() {
                     }}
                   >
                     <div className="flex gap-3">
-                      {product.bestImage?.imageUrl && (
-                        <div className="w-12 h-12 rounded-md bg-muted flex-shrink-0 overflow-hidden">
+                      <div className="w-12 h-12 rounded-md bg-muted flex-shrink-0 flex items-center justify-center overflow-hidden">
+                        {product.bestImage?.imageUrl ? (
                           <img 
                             src={product.bestImage.imageUrl}
                             alt={product.name}
                             className="w-full h-full object-cover"
                             data-testid={`img-product-${product.id}`}
                           />
-                        </div>
-                      )}
+                        ) : (
+                          <Pill className="w-6 h-6 text-muted-foreground" data-testid={`icon-placeholder-${product.id}`} />
+                        )}
+                      </div>
                       <div className="flex-1 min-w-0">
                         <div className="font-medium text-foreground" data-testid={`product-name-${product.id}`}>
                           {product.name}

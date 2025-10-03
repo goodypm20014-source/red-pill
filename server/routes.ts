@@ -102,22 +102,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const products = await storage.getAllProducts();
       
-      // Add best image to each product
-      const productsWithImages = await Promise.all(
-        products.map(async (product) => {
-          const bestImage = product.bestImageId 
-            ? await storage.getBestProductImage(product.id)
-            : null;
-          
-          return {
-            ...product,
-            bestImage: bestImage || null
-          };
-        })
-      );
+      // Get best images in bulk for all products that have them
+      const productIds = products
+        .filter(p => p.bestImageId)
+        .map(p => p.id);
+      
+      const bestImagesMap = await storage.getBestProductImages(productIds);
+      
+      // Attach best image to each product
+      const productsWithImages = products.map(product => ({
+        ...product,
+        bestImage: bestImagesMap.get(product.id) || null
+      }));
       
       res.json(productsWithImages);
     } catch (error) {
+      console.error('Error fetching products with images:', error);
       res.status(500).json({ error: 'Failed to fetch products' });
     }
   });

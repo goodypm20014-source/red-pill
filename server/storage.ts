@@ -4,7 +4,7 @@ import * as path from 'path';
 import { fuzzyMatch, generateSearchVariations } from './utils/transliteration';
 import { calculateCombinedSimilarity, isDuplicateProduct } from './utils/similarity';
 import { db } from "./db";
-import { eq, ilike, or, sql } from "drizzle-orm";
+import { eq, ilike, or, sql, inArray } from "drizzle-orm";
 
 export interface IStorage {
   // Product methods
@@ -30,6 +30,7 @@ export interface IStorage {
   getAllProductImages(): Promise<ProductImage[]>;
   getProductImageById(imageId: string): Promise<ProductImage | undefined>;
   getBestProductImage(productId: string): Promise<ProductImage | undefined>;
+  getBestProductImages(productIds: string[]): Promise<Map<string, ProductImage>>;
   updateProductBestImage(productId: string, imageId: string): Promise<void>;
   deleteProductImage(imageId: string): Promise<void>;
 }
@@ -196,6 +197,10 @@ export class MemStorage implements IStorage {
 
   async getBestProductImage(productId: string): Promise<ProductImage | undefined> {
     return undefined;
+  }
+
+  async getBestProductImages(productIds: string[]): Promise<Map<string, ProductImage>> {
+    return new Map();
   }
 
   async updateProductBestImage(productId: string, imageId: string): Promise<void> {
@@ -374,6 +379,48 @@ export class PostgreStorage implements IStorage {
     
     const result = await db.select().from(productImages).where(eq(productImages.id, product.bestImageId));
     return result[0];
+  }
+
+  async getBestProductImages(productIds: string[]): Promise<Map<string, ProductImage>> {
+    if (productIds.length === 0) {
+      return new Map();
+    }
+    
+    // Get all products with their best image IDs in one query
+    const productsData = await db.select({
+      id: products.id,
+      bestImageId: products.bestImageId
+    }).from(products).where(inArray(products.id, productIds));
+    
+    // Get image IDs that are not null
+    const imageIds = productsData
+      .filter(p => p.bestImageId)
+      .map(p => p.bestImageId!);
+    
+    if (imageIds.length === 0) {
+      return new Map();
+    }
+    
+    // Fetch all images in one query
+    const images = await db.select()
+      .from(productImages)
+      .where(inArray(productImages.id, imageIds));
+    
+    // Create a map of imageId -> image
+    const imageMap = new Map(images.map(img => [img.id, img]));
+    
+    // Map productId -> image
+    const result = new Map<string, ProductImage>();
+    productsData.forEach(p => {
+      if (p.bestImageId) {
+        const image = imageMap.get(p.bestImageId);
+        if (image) {
+          result.set(p.id, image);
+        }
+      }
+    });
+    
+    return result;
   }
 
   async updateProductBestImage(productId: string, imageId: string): Promise<void> {

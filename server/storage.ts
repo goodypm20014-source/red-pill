@@ -33,6 +33,8 @@ export interface IStorage {
   getBestProductImages(productIds: string[]): Promise<Map<string, ProductImage>>;
   updateProductBestImage(productId: string, imageId: string): Promise<void>;
   deleteProductImage(imageId: string): Promise<void>;
+  updateImageProcessingStatus(imageId: string, status: string, errorMessage: string | null): Promise<void>;
+  updateImageAfterProcessing(imageId: string, data: { imageUrl: string; matchScore: number; processingStatus: string; errorMessage: string | null }): Promise<void>;
   
   // User auth methods
   createUser(user: Omit<User, 'id' | 'createdAt' | 'lastLoginAt'>): Promise<User>;
@@ -233,6 +235,14 @@ export class MemStorage implements IStorage {
   }
 
   async deleteProductImage(imageId: string): Promise<void> {
+    // No-op
+  }
+
+  async updateImageProcessingStatus(imageId: string, status: string, errorMessage: string | null): Promise<void> {
+    // No-op
+  }
+
+  async updateImageAfterProcessing(imageId: string, data: { imageUrl: string; matchScore: number; processingStatus: string; errorMessage: string | null }): Promise<void> {
     // No-op
   }
   
@@ -520,6 +530,26 @@ export class PostgreStorage implements IStorage {
 
   async deleteProductImage(imageId: string): Promise<void> {
     await db.delete(productImages).where(eq(productImages.id, imageId));
+  }
+
+  async updateImageProcessingStatus(imageId: string, status: string, errorMessage: string | null): Promise<void> {
+    await db.update(productImages)
+      .set({ 
+        processingStatus: status,
+        errorMessage 
+      })
+      .where(eq(productImages.id, imageId));
+  }
+
+  async updateImageAfterProcessing(imageId: string, data: { imageUrl: string; matchScore: number; processingStatus: string; errorMessage: string | null }): Promise<void> {
+    await db.update(productImages)
+      .set({
+        imageUrl: data.imageUrl,
+        matchScore: data.matchScore,
+        processingStatus: data.processingStatus,
+        errorMessage: data.errorMessage
+      })
+      .where(eq(productImages.id, imageId));
   }
   
   // User auth methods

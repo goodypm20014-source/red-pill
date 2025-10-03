@@ -81,6 +81,8 @@ export const productImages = pgTable("product_images", {
   hashMethod: text("hash_method").default('dhash64'), // Hash algorithm used
   hashVersion: integer("hash_version").default(1), // Hash version for future upgrades
   qualityScore: real("quality_score").notNull().default(0), // Image quality metric for bestImage selection
+  processingStatus: text("processing_status").notNull().default('pending'), // 'pending', 'processing', 'completed', 'failed'
+  errorMessage: text("error_message"), // Error details if processing failed
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 

@@ -193,11 +193,11 @@ export async function uploadProductImage(
   // Compute perceptual hash BEFORE compression (more accurate on original image)
   const imageHash = await computeDHash(imageFile);
   
-  // Compress to 200x200px square with BACKGROUND REMOVAL
+  // Compress to 200x200px square (fast client-side compression)
   const compressedFile = await compressImage(imageFile, {
     size: 200,
     quality: 0.8,
-    removeBackground: true // Enable AI background removal
+    removeBackground: false // Disabled for speed - background doesn't affect OCR accuracy
   });
 
   const formData = new FormData();

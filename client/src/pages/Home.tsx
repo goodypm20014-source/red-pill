@@ -638,7 +638,7 @@ export default function Home() {
     <div className="min-h-screen bg-background flex flex-col">
       <header className="flex items-center justify-between p-6 pt-safe">
         <div className="flex-1" />
-        <AppLogo />
+        {!isPaidUser && <AppLogo />}
         <div className="flex-1 flex justify-end">
           <OfflineIndicator isOffline={isOffline} />
         </div>
@@ -740,17 +740,19 @@ export default function Home() {
         
         {scanState.type === "idle" && (
           <div className="text-center space-y-6 max-w-sm">
-            <div className="text-sm text-muted-foreground">
-              {scanMode === "name" ? (
-                <>
-                  Снимайте името на продукта, а след това и състава.
-                  <br />
-                  Това помага за по-точен анализ онлайн.
-                </>
-              ) : (
-                "Сканирайте таблицата със съставките за по-точна идентификация"
-              )}
-            </div>
+            {!isPaidUser && (
+              <div className="text-sm text-muted-foreground">
+                {scanMode === "name" ? (
+                  <>
+                    Снимайте името на продукта, а след това и състава.
+                    <br />
+                    Това помага за по-точен анализ онлайн.
+                  </>
+                ) : (
+                  "Сканирайте таблицата със съставките за по-точна идентификация"
+                )}
+              </div>
+            )}
             
             {isAuthenticated && user ? (
               <DropdownMenu>

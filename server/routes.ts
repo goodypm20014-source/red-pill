@@ -9,6 +9,7 @@ import path from 'path';
 import fs from 'fs';
 import { searchExternalAPIs } from './external-api';
 import { processProductImage } from './image-handler';
+import { imageQueue } from './image-queue';
 import { isHighConfidence } from './utils/ocr-scoring';
 import { ObjectStorageService, ObjectNotFoundError } from './objectStorage';
 import { smsService } from './sms-service';
@@ -971,7 +972,7 @@ Be precise with the brand and product name. If you can't read it clearly, return
     }
   });
 
-  // Upload product image with OCR quality scoring
+  // Upload product image with OCR quality scoring (ASYNC - returns immediately)
   app.post('/api/images/upload', upload.single('image'), async (req: any, res) => {
     // Check for rejected files (MIME validation failed)
     if (!req.file) {
@@ -979,6 +980,7 @@ Be precise with the brand and product name. If you can't read it clearly, return
     }
 
     const uploadedFilePath = req.file.path;
+    const startTime = Date.now();
 
     try {
       const { productId, ocrText, phash64 } = req.body;
@@ -993,87 +995,45 @@ Be precise with the brand and product name. If you can't read it clearly, return
         return res.status(404).json({ error: 'Product not found' });
       }
 
-      // Process and compress image (this creates final compressed file)
-      const result = await processProductImage(
-        uploadedFilePath,
-        productId,
-        product,
-        ocrText
-      );
-
-      // Save image metadata to database (with perceptual hash)
+      // Create image record with pending status (placeholder URL)
+      const imageId = `img_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
       const savedImage = await storage.saveProductImage({
         productId,
         ocrText,
-        matchScore: result.matchScore,
-        imageUrl: result.imageUrl,
+        matchScore: null,
+        imageUrl: 'pending',
         originalImageUrl: null,
         width: null,
         height: null,
         sizeBytes: null,
-        phash64: phash64 || null, // Perceptual hash from frontend
+        phash64: phash64 || null,
         hashMethod: 'dhash64',
         hashVersion: 1,
-        qualityScore: result.matchScore
+        qualityScore: 0,
+        processingStatus: 'pending',
+        errorMessage: null
       });
 
-      // Get current best image to check if upgrade needed
-      const currentBestImageId = product.bestImageId;
-      let oldImageDeleted = false;
+      // Enqueue background processing job (non-blocking)
+      imageQueue.enqueue({
+        imageId: savedImage.id,
+        productId,
+        sourceFile: uploadedFilePath,
+        matchedProduct: product,
+        ocrText
+      });
 
-      let imageUpgraded = false;
-      let upgradeMessage = '';
-      
-      if (currentBestImageId) {
-        const currentBestImage = await storage.getProductImageById(currentBestImageId);
-        
-        // If new image has higher score, replace the old one
-        if (currentBestImage && 
-            savedImage.matchScore !== null && 
-            currentBestImage.matchScore !== null) {
-          
-          if (savedImage.matchScore > currentBestImage.matchScore) {
-            const objectStorageService = new ObjectStorageService();
-            
-            // Delete old image from Object Storage
-            try {
-              await objectStorageService.deleteObjectEntity(currentBestImage.imageUrl);
-              console.log(`🔄 Upgraded image for product ${productId}: ${currentBestImage.matchScore}% → ${savedImage.matchScore}%`);
-              oldImageDeleted = true;
-              imageUpgraded = true;
-              upgradeMessage = `Снимката е подобрена (${currentBestImage.matchScore}% → ${savedImage.matchScore}%)`;
-            } catch (error) {
-              console.error('Failed to delete old image from storage:', error);
-            }
+      const responseTime = Date.now() - startTime;
+      console.log(`⚡ Image upload response sent in ${responseTime}ms (processing in background)`);
 
-            // Delete old image metadata from database
-            await storage.deleteProductImage(currentBestImageId);
-            
-            // Set new image as best
-            await storage.updateProductBestImage(productId, savedImage.id);
-          } else if (savedImage.matchScore === currentBestImage.matchScore) {
-            console.log(`📸 Image has same quality as existing (${savedImage.matchScore}%) - keeping current best image`);
-            upgradeMessage = `Снимката е със същото качество (${savedImage.matchScore}%)`;
-          } else {
-            console.log(`📸 Image quality lower than existing (${savedImage.matchScore}% < ${currentBestImage.matchScore}%) - keeping current best image`);
-            upgradeMessage = `Съществуващата снимка е по-добра (${currentBestImage.matchScore}% > ${savedImage.matchScore}%)`;
-          }
-        }
-      } else {
-        // No best image yet, set this as best
-        await storage.updateProductBestImage(productId, savedImage.id);
-        imageUpgraded = true;
-        upgradeMessage = 'Първа снимка за продукта';
-      }
-
+      // Return immediately - processing happens in background
       res.json({
         success: true,
         image: savedImage,
-        imageUpgraded,
-        highConfidence: isHighConfidence(result.matchScore),
-        message: upgradeMessage || (result.matchScore >= 70 
-          ? 'Снимката е качествена и ясна' 
-          : 'Ниско качество - моля потвърдете продукта')
+        imageUpgraded: false,
+        highConfidence: true,
+        message: 'Снимката се обработва...',
+        processingStatus: 'pending'
       });
 
     } catch (error) {

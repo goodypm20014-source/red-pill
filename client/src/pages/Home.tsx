@@ -7,6 +7,7 @@ import ConfirmationModal from "@/components/ConfirmationModal";
 import AnalysisModal from "@/components/AnalysisModal";
 import ManualInputModal from "@/components/ManualInputModal";
 import DeepSearchModal from "@/components/DeepSearchModal";
+import CompositionScanModal from "@/components/CompositionScanModal";
 import { visionScanImage, searchOnline } from "@/lib/ocr";
 import { uploadProductImage } from "@/lib/imageCompression";
 import { computeDHash } from "@/lib/perceptual-hash";
@@ -36,7 +37,8 @@ type ScanState =
   | { type: "deep_search_prompt" }
   | { type: "deep_searching" }
   | { type: "confirm"; result: ScanResult }
-  | { type: "analysis"; result: ScanResult };
+  | { type: "analysis"; result: ScanResult }
+  | { type: "need_composition"; result: ScanResult; firstScanData: any };
 
 interface ScanResult {
   id: string;
@@ -47,6 +49,7 @@ interface ScanResult {
   analysis?: any;
   imageUrl?: string;
   matchScore?: number;
+  ingredientsDetected?: boolean;
 }
 
 export default function Home() {
@@ -148,6 +151,9 @@ export default function Home() {
         return;
       }
       
+      // Check if ingredients were detected
+      const ingredientsDetected = visionResult.visionData?.ingredientsDetected !== false;
+      
       if (visionResult.found && visionResult.product) {
         // Product found in database
         let imageUrl: string | undefined;
@@ -181,6 +187,29 @@ export default function Home() {
           }
         }
 
+        // Check if we need composition scan
+        if (!ingredientsDetected) {
+          // Product found but ingredients not visible - offer two-step scan
+          setScanState({ type: "idle" });
+          await new Promise(resolve => setTimeout(resolve, 150));
+          setScanState({
+            type: "need_composition",
+            result: {
+              id: nanoid(),
+              productName: visionResult.product.name,
+              composition: visionResult.product.composition,
+              confidence: 95,
+              productId: visionResult.product.id,
+              analysis: visionResult.analysis,
+              imageUrl: clientImagePreview,
+              matchScore,
+              ingredientsDetected: false,
+            },
+            firstScanData: visionResult
+          });
+          return;
+        }
+
         // Transition with cleanup
         setScanState({ type: "idle" });
         await new Promise(resolve => setTimeout(resolve, 150));
@@ -195,6 +224,7 @@ export default function Home() {
             analysis: visionResult.analysis,
             imageUrl: clientImagePreview, // Use client image (before processing)
             matchScore,
+            ingredientsDetected: true,
           }
         });
         return;
@@ -211,6 +241,7 @@ export default function Home() {
             confidence: 0,
             productId: undefined,
             imageUrl: clientImagePreview, // Use client image (before processing)
+            ingredientsDetected,
           }
         });
         return;
@@ -827,6 +858,16 @@ export default function Home() {
           productId={scanState.result.productId}
           initialAnalysis={scanState.result.analysis}
           onScanComposition={handleScanComposition}
+        />
+      )}
+
+      {scanState.type === "need_composition" && (
+        <CompositionScanModal
+          open={true}
+          onClose={() => setScanState({ type: "idle" })}
+          onScanComposition={() => fileInputRef.current?.click()}
+          productName={scanState.result.productName}
+          imageUrl={scanState.result.imageUrl}
         />
       )}
 

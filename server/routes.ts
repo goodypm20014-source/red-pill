@@ -11,6 +11,8 @@ import { searchExternalAPIs } from './external-api';
 import { processProductImage } from './image-handler';
 import { isHighConfidence } from './utils/ocr-scoring';
 import { ObjectStorageService, ObjectNotFoundError } from './objectStorage';
+import { smsService } from './sms-service';
+import { nanoid } from 'nanoid';
 
 // Multer configuration for file uploads
 const upload = multer({ 
@@ -68,6 +70,232 @@ async function initializeOCR() {
 initializeOCR().catch(console.error);
 
 export async function registerRoutes(app: Express): Promise<Server> {
+  
+  // ==================== AUTH ENDPOINTS ====================
+  
+  // POST /api/auth/register - Initiate registration with SMS verification
+  app.post('/api/auth/register', async (req, res) => {
+    try {
+      const { email, phoneNumber } = req.body;
+      
+      // Validate input
+      if (!email || !phoneNumber) {
+        return res.status(400).json({ error: 'Email and phone number are required' });
+      }
+      
+      // Format phone number
+      const formattedPhone = smsService.formatPhoneNumber(phoneNumber);
+      if (!smsService.isValidPhoneNumber(formattedPhone)) {
+        return res.status(400).json({ error: 'Invalid phone number format. Use +359... or 0...' });
+      }
+      
+      // Check if user already exists
+      const existingUser = await storage.getUserByEmail(email);
+      if (existingUser) {
+        return res.status(400).json({ error: 'Email already registered' });
+      }
+      
+      const existingPhone = await storage.getUserByPhone(formattedPhone);
+      if (existingPhone) {
+        return res.status(400).json({ error: 'Phone number already registered' });
+      }
+      
+      // Generate PIN code
+      const pinCode = smsService.generatePinCode();
+      const pinHash = smsService.hashPinCode(pinCode);
+      
+      // Create SMS verification record
+      const expiresAt = new Date();
+      expiresAt.setMinutes(expiresAt.getMinutes() + 5); // 5 minutes validity
+      
+      await storage.createSmsVerification({
+        phoneNumber: formattedPhone,
+        pinCode: pinHash,
+        expiresAt,
+        verified: 0,
+        attemptsCount: 0
+      });
+      
+      // Send SMS
+      const smsResult = await smsService.sendVerificationSms(formattedPhone, pinCode);
+      
+      if (!smsResult.success) {
+        return res.status(500).json({ error: 'Failed to send SMS verification code' });
+      }
+      
+      // Return response (include demoPin only in demo mode)
+      res.json({
+        success: true,
+        phoneNumber: formattedPhone,
+        demoMode: !!smsResult.demoPin,
+        demoPin: smsResult.demoPin, // Only present in demo mode
+        message: smsResult.demoPin 
+          ? 'DEMO MODE: Check console for PIN code' 
+          : 'SMS verification code sent'
+      });
+    } catch (error) {
+      console.error('Registration error:', error);
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  });
+  
+  // POST /api/auth/verify - Verify PIN and complete registration
+  app.post('/api/auth/verify', async (req, res) => {
+    try {
+      const { email, phoneNumber, pinCode } = req.body;
+      
+      if (!email || !phoneNumber || !pinCode) {
+        return res.status(400).json({ error: 'Email, phone number, and PIN code are required' });
+      }
+      
+      // Format phone number
+      const formattedPhone = smsService.formatPhoneNumber(phoneNumber);
+      
+      // Get verification record
+      const verification = await storage.getSmsVerificationByPhone(formattedPhone);
+      if (!verification) {
+        return res.status(400).json({ error: 'No verification found for this phone number' });
+      }
+      
+      // Check if already verified
+      if (verification.verified === 1) {
+        return res.status(400).json({ error: 'Phone number already verified' });
+      }
+      
+      // Check expiration
+      if (new Date() > verification.expiresAt) {
+        return res.status(400).json({ error: 'PIN code expired. Please request a new one.' });
+      }
+      
+      // Check attempts (max 5)
+      if (verification.attemptsCount >= 5) {
+        return res.status(400).json({ error: 'Too many failed attempts. Please request a new code.' });
+      }
+      
+      // Verify PIN code
+      if (!smsService.verifyPinCode(pinCode, verification.pinCode)) {
+        // Increment attempts
+        await storage.updateSmsVerificationAttempts(verification.id, verification.attemptsCount + 1);
+        return res.status(400).json({ 
+          error: 'Invalid PIN code',
+          attemptsRemaining: 4 - verification.attemptsCount
+        });
+      }
+      
+      // PIN verified! Create user account
+      const user = await storage.createUser({
+        email,
+        phoneNumber: formattedPhone,
+        phoneVerified: 1,
+        subscriptionTier: 'free',
+        subscriptionExpiresAt: null
+      });
+      
+      // Mark verification as complete
+      await storage.markSmsVerificationAsVerified(verification.id);
+      
+      // Create session
+      const sessionToken = nanoid(32);
+      const expiresAt = new Date();
+      expiresAt.setDate(expiresAt.getDate() + 30); // 30 days session
+      
+      await storage.createSession({
+        userId: user.id,
+        sessionToken,
+        expiresAt,
+        deviceInfo: null
+      });
+      
+      // Update last login
+      await storage.updateUserLastLogin(user.id);
+      
+      // Set cookie
+      res.cookie('session_token', sessionToken, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite: 'lax',
+        maxAge: 30 * 24 * 60 * 60 * 1000 // 30 days
+      });
+      
+      res.json({
+        success: true,
+        user: {
+          id: user.id,
+          email: user.email,
+          phoneNumber: user.phoneNumber,
+          subscriptionTier: user.subscriptionTier
+        }
+      });
+    } catch (error) {
+      console.error('Verification error:', error);
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  });
+  
+  // GET /api/auth/session - Check current session
+  app.get('/api/auth/session', async (req, res) => {
+    try {
+      const sessionToken = req.cookies.session_token;
+      
+      if (!sessionToken) {
+        return res.json({ authenticated: false });
+      }
+      
+      const session = await storage.getSessionByToken(sessionToken);
+      if (!session) {
+        return res.json({ authenticated: false });
+      }
+      
+      // Check expiration
+      if (new Date() > session.expiresAt) {
+        await storage.deleteSession(session.id);
+        res.clearCookie('session_token');
+        return res.json({ authenticated: false });
+      }
+      
+      // Get user
+      const user = await storage.getUserById(session.userId);
+      if (!user) {
+        return res.json({ authenticated: false });
+      }
+      
+      res.json({
+        authenticated: true,
+        user: {
+          id: user.id,
+          email: user.email,
+          phoneNumber: user.phoneNumber,
+          subscriptionTier: user.subscriptionTier,
+          subscriptionExpiresAt: user.subscriptionExpiresAt
+        }
+      });
+    } catch (error) {
+      console.error('Session check error:', error);
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  });
+  
+  // POST /api/auth/logout
+  app.post('/api/auth/logout', async (req, res) => {
+    try {
+      const sessionToken = req.cookies.session_token;
+      
+      if (sessionToken) {
+        const session = await storage.getSessionByToken(sessionToken);
+        if (session) {
+          await storage.deleteSession(session.id);
+        }
+      }
+      
+      res.clearCookie('session_token');
+      res.json({ success: true });
+    } catch (error) {
+      console.error('Logout error:', error);
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  });
+  
+  // ==================== REGULAR ENDPOINTS ====================
   
   // Version check endpoint
   app.get('/api/version', async (req, res) => {

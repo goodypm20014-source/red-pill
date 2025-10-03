@@ -6,6 +6,26 @@
 
 ## Recent Changes
 
+### Version 1.0.6 (October 3, 2025)
+**Product Image Display & Performance Optimization:**
+
+1. **Product Images in Database Listing**
+   - Products sheet now displays 48x48px thumbnails next to product names
+   - Products without images show Pill icon placeholder for visual consistency
+   - Click product image in AnalysisModal to open full-size zoom view
+   - ImageZoomModal component with backdrop click and Escape key support
+
+2. **Bulk Image Retrieval Performance**
+   - Added `getBestProductImages(productIds[])` method for efficient batch queries
+   - Uses Drizzle ORM's `inArray()` for optimized PostgreSQL queries
+   - Reduced from O(n) sequential queries to 2 total queries (products + images)
+   - Returns Map<productId, ProductImage> for O(1) lookup on frontend
+
+3. **Enhanced API Endpoints**
+   - `/api/products` now includes `bestImage` data alongside product information
+   - Graceful handling of products with and without images (null fallback)
+   - Proper error logging for debugging bulk image retrieval issues
+
 ### Version 1.0.5 (October 2, 2025)
 **Gemini API Reliability Improvements:**
 

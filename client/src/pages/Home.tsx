@@ -13,12 +13,8 @@ import { computeDHash } from "@/lib/perceptual-hash";
 import { useToast } from "@/hooks/use-toast";
 import { useQuery } from "@tanstack/react-query";
 import { queryClient } from "@/lib/queryClient";
-import { Loader2, Database, Search, Pill } from "lucide-react";
+import { Loader2, Database } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
-import { ScrollArea } from "@/components/ui/scroll-area";
-import type { Product } from "@shared/schema";
 
 type ScanState = 
   | { type: "idle" }
@@ -50,8 +46,6 @@ export default function Home() {
   const [recognizedName, setRecognizedName] = useState<string>("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [ocrTextForUpload, setOcrTextForUpload] = useState<string>("");
-  const [productsSheetOpen, setProductsSheetOpen] = useState(false);
-  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const { toast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -60,11 +54,6 @@ export default function Home() {
     queryKey: ['/api/stats'],
   });
 
-  // Load all products when sheet is open
-  const { data: allProducts, isLoading: isLoadingProducts } = useQuery<Product[]>({
-    queryKey: ['/api/products'],
-    enabled: productsSheetOpen,
-  });
 
   const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -637,24 +626,19 @@ export default function Home() {
         </div>
       </header>
 
-      {/* Database stats banner - now a button */}
+      {/* Simple product counter (non-interactive) */}
       {stats?.productsCount !== undefined && (
         <div className="flex justify-center py-2">
-          <Button
-            variant="ghost"
-            onClick={() => setProductsSheetOpen(true)}
-            className="text-sm text-muted-foreground hover:text-foreground gap-2 min-h-11"
-            data-testid="button-show-products"
-          >
+          <div className="text-sm text-muted-foreground flex items-center gap-2">
             <Database className="w-4 h-4" />
             <span data-testid="text-products-count">
               {stats.productsCount.toLocaleString('bg-BG')} продукта в базата
             </span>
-          </Button>
+          </div>
         </div>
       )}
 
-      <main className="flex-1 flex flex-col items-center justify-center px-6 gap-4">
+      <main className="flex-1 flex flex-col items-center justify-center px-6 gap-6">
         {scanState.type === "processing" && (
           <div className="text-center mb-6" data-testid="status-processing">
             <div className="text-lg font-medium text-foreground mb-2">
@@ -703,29 +687,6 @@ export default function Home() {
             </div>
           </div>
         )}
-        
-        {/* Manual search input - always visible */}
-        <div className="w-full max-w-md mb-6">
-          <div className="relative">
-            <Input
-              type="text"
-              placeholder="Търси продукт по име (напр. Vitamin C, Магнезий)..."
-              className="pr-10 min-h-11"
-              disabled={scanState.type !== "idle"}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && e.currentTarget.value.trim()) {
-                  handleManualSearch(e.currentTarget.value.trim());
-                  e.currentTarget.value = '';
-                }
-              }}
-              data-testid="input-manual-search"
-            />
-            <Search className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-          </div>
-          <div className="text-xs text-muted-foreground text-center mt-2">
-            ИЛИ сканирайте етикета с бутона отдолу
-          </div>
-        </div>
 
         {/* Hidden file input for camera/upload */}
         <input
@@ -748,16 +709,27 @@ export default function Home() {
         />
         
         {scanState.type === "idle" && (
-          <div className="text-center text-sm text-muted-foreground max-w-sm">
-            {scanMode === "name" ? (
-              <>
-                Снимайте името на продукта, а след това и състава.
-                <br />
-                Това помага за по-точен анализ онлайн.
-              </>
-            ) : (
-              "Сканирайте таблицата със съставките за по-точна идентификация"
-            )}
+          <div className="text-center space-y-6 max-w-sm">
+            <div className="text-sm text-muted-foreground">
+              {scanMode === "name" ? (
+                <>
+                  Снимайте името на продукта, а след това и състава.
+                  <br />
+                  Това помага за по-точен анализ онлайн.
+                </>
+              ) : (
+                "Сканирайте таблицата със съставките за по-точна идентификация"
+              )}
+            </div>
+            
+            <Button
+              variant="outline"
+              className="w-full max-w-xs"
+              onClick={() => window.location.href = "/register"}
+              data-testid="button-register"
+            >
+              Регистрация / Влизане
+            </Button>
           </div>
         )}
       </main>
@@ -803,85 +775,6 @@ export default function Home() {
         />
       )}
 
-      {/* Analysis modal for products from database sheet */}
-      {selectedProduct && (
-        <AnalysisModal
-          key={`sheet-${selectedProduct.id}-${Date.now()}`}
-          open={true}
-          onClose={() => setSelectedProduct(null)}
-          productName={selectedProduct.name}
-          overallRating={0}
-          productId={selectedProduct.id}
-          initialAnalysis={undefined}
-        />
-      )}
-
-      {/* Products list sheet */}
-      <Sheet open={productsSheetOpen} onOpenChange={setProductsSheetOpen}>
-        <SheetContent side="bottom" className="h-[80vh]">
-          <SheetHeader>
-            <SheetTitle data-testid="text-sheet-title">
-              Продукти в базата
-            </SheetTitle>
-            <SheetDescription data-testid="text-sheet-description">
-              {stats?.productsCount !== undefined && (
-                `Общо ${stats.productsCount.toLocaleString('bg-BG')} добавки`
-              )}
-            </SheetDescription>
-          </SheetHeader>
-          
-          <ScrollArea className="h-[calc(80vh-8rem)] mt-6 pb-safe">
-            {isLoadingProducts ? (
-              <div className="flex items-center justify-center py-8" data-testid="status-loading-products">
-                <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
-              </div>
-            ) : allProducts && allProducts.length > 0 ? (
-              <ul className="list-none space-y-2 pr-4" role="list" aria-label="Списък с продукти">
-                {allProducts.map((product) => (
-                  <li
-                    key={product.id}
-                    className="p-4 rounded-md border bg-card hover-elevate cursor-pointer"
-                    data-testid={`product-item-${product.id}`}
-                    onClick={() => {
-                      setProductsSheetOpen(false);
-                      setTimeout(() => setSelectedProduct(product), 150);
-                    }}
-                  >
-                    <div className="flex gap-3">
-                      <div className="w-12 h-12 rounded-md bg-muted flex-shrink-0 flex items-center justify-center overflow-hidden">
-                        {product.bestImage?.imageUrl ? (
-                          <img 
-                            src={product.bestImage.imageUrl}
-                            alt={product.name}
-                            className="w-full h-full object-cover"
-                            data-testid={`img-product-${product.id}`}
-                          />
-                        ) : (
-                          <Pill className="w-6 h-6 text-muted-foreground" data-testid={`icon-placeholder-${product.id}`} />
-                        )}
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="font-medium text-foreground" data-testid={`product-name-${product.id}`}>
-                          {product.name}
-                        </div>
-                        {product.composition && (
-                          <div className="text-sm text-muted-foreground mt-1 line-clamp-2">
-                            {product.composition}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <div className="text-center py-8 text-muted-foreground" data-testid="text-no-products">
-                Няма продукти в базата
-              </div>
-            )}
-          </ScrollArea>
-        </SheetContent>
-      </Sheet>
     </div>
   );
 }

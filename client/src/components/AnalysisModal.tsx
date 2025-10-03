@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   Dialog,
@@ -13,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import RatingCriterion from "./RatingCriterion";
 import AlternativeCard from "./AlternativeCard";
 import IngredientChip from "./IngredientChip";
+import ImageZoomModal from "./ImageZoomModal";
 import { Pill, Droplets, AlertTriangle, Users, Sparkles, FlaskConical, Building2, ShieldCheck, Coins, Camera } from "lucide-react";
 import { isGenericAnalysis, getGenericAnalysisMessage } from "@/lib/analysis-utils";
 
@@ -35,6 +37,8 @@ export default function AnalysisModal({
   initialAnalysis,
   onScanComposition,
 }: AnalysisModalProps) {
+  const [imageZoomOpen, setImageZoomOpen] = useState(false);
+
   // Fetch product details with embedded analysis
   const { data: product, isLoading: productLoading } = useQuery<any>({
     queryKey: ['/api/products', productId, 'detail'],
@@ -102,7 +106,11 @@ export default function AnalysisModal({
         <DialogHeader className="pr-10">
           <div className="flex items-start gap-3">
             {product?.bestImage?.imageUrl && (
-              <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-md bg-muted flex-shrink-0 overflow-hidden">
+              <div 
+                className="w-14 h-14 sm:w-16 sm:h-16 rounded-md bg-muted flex-shrink-0 overflow-hidden cursor-pointer hover-elevate active-elevate-2"
+                onClick={() => setImageZoomOpen(true)}
+                data-testid="thumbnail-product"
+              >
                 <img 
                   src={product.bestImage.imageUrl} 
                   alt={productName} 
@@ -352,6 +360,16 @@ export default function AnalysisModal({
           </div>
         </ScrollArea>
       </DialogContent>
+
+      {/* Image zoom modal */}
+      {product?.bestImage?.imageUrl && (
+        <ImageZoomModal
+          open={imageZoomOpen}
+          onClose={() => setImageZoomOpen(false)}
+          imageUrl={product.bestImage.imageUrl}
+          productName={productName}
+        />
+      )}
     </Dialog>
   );
 }

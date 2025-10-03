@@ -97,11 +97,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
   
-  // Get all products
+  // Get all products with best images
   app.get('/api/products', async (req, res) => {
     try {
       const products = await storage.getAllProducts();
-      res.json(products);
+      
+      // Add best image to each product
+      const productsWithImages = await Promise.all(
+        products.map(async (product) => {
+          const bestImage = product.bestImageId 
+            ? await storage.getBestProductImage(product.id)
+            : null;
+          
+          return {
+            ...product,
+            bestImage: bestImage || null
+          };
+        })
+      );
+      
+      res.json(productsWithImages);
     } catch (error) {
       res.status(500).json({ error: 'Failed to fetch products' });
     }

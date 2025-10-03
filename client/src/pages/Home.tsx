@@ -847,14 +847,28 @@ export default function Home() {
                       setTimeout(() => setSelectedProduct(product), 150);
                     }}
                   >
-                    <div className="font-medium text-foreground" data-testid={`product-name-${product.id}`}>
-                      {product.name}
-                    </div>
-                    {product.composition && (
-                      <div className="text-sm text-muted-foreground mt-1 line-clamp-2">
-                        {product.composition}
+                    <div className="flex gap-3">
+                      {product.bestImage?.imageUrl && (
+                        <div className="w-12 h-12 rounded-md bg-muted flex-shrink-0 overflow-hidden">
+                          <img 
+                            src={product.bestImage.imageUrl}
+                            alt={product.name}
+                            className="w-full h-full object-cover"
+                            data-testid={`img-product-${product.id}`}
+                          />
+                        </div>
+                      )}
+                      <div className="flex-1 min-w-0">
+                        <div className="font-medium text-foreground" data-testid={`product-name-${product.id}`}>
+                          {product.name}
+                        </div>
+                        {product.composition && (
+                          <div className="text-sm text-muted-foreground mt-1 line-clamp-2">
+                            {product.composition}
+                          </div>
+                        )}
                       </div>
-                    )}
+                    </div>
                   </li>
                 ))}
               </ul>

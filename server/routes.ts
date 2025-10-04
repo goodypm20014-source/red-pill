@@ -1440,6 +1440,24 @@ If ingredients are NOT visible on this image, set "ingredients": null and "ingre
     next(err);
   });
 
+  // Download project archive endpoint
+  app.get('/download-project', (req, res) => {
+    const archivePath = '/tmp/hapche-project.tar.gz';
+    
+    if (!fs.existsSync(archivePath)) {
+      return res.status(404).json({ error: 'Archive not found' });
+    }
+    
+    res.download(archivePath, 'hapche-project.tar.gz', (err) => {
+      if (err) {
+        console.error('Download error:', err);
+        if (!res.headersSent) {
+          res.status(500).json({ error: 'Download failed' });
+        }
+      }
+    });
+  });
+
   const httpServer = createServer(app);
 
   return httpServer;
